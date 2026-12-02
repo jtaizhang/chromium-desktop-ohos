@@ -8,12 +8,14 @@
 
 ## 配套内核仓库
 
+这个 fork 基于 [nimmi114514 的桌面工程 v1.0.6](https://github.com/nimmi114514/chromium-desktop-ohos/tree/v1.0.6)。`main` 已包含个人资料启动修复（外壳补丁 `0041`）。复现本次鸿蒙 PC 日用版时，使用下表中的内核提交，跳过原版外壳手工应用 `0041` 的步骤。
+
 | 仓库 | 内容 |
 | --- | --- |
-| [chromium-ohos](https://github.com/nimmi114514/chromium-ohos) | Chromium 158 内核及依赖适配补丁、构建工具、验证记录 |
-| [chromium-desktop-ohos](https://github.com/nimmi114514/chromium-desktop-ohos)（本仓库） | ArkTS 应用壳、系统桥接、应用配置和 HAP 打包工程 |
+| [jtaizhang/chromium-ohos · fb5a59e](https://github.com/jtaizhang/chromium-ohos/tree/fb5a59e8f3eb9a7cbd61181edb4a57892bb912b9) | Chromium 158 内核、资料目录锁、固定垂直标签栏布局和后台标签画面回收 |
+| [jtaizhang/chromium-desktop-ohos](https://github.com/jtaizhang/chromium-desktop-ohos)（本仓库） | ArkTS 应用壳、启动请求处理、系统桥接和 HAP 打包工程 |
 
-本仓库需要配套内核编译产生的原生库、ICU、PAK语言/界面资源及V8快照。**只有本HAP仓库无法单独编译出完整浏览器**；应先按配套仓库的[从两个仓库构建完整HAP](https://github.com/nimmi114514/chromium-ohos#从两个仓库构建完整-hap)获取固定Chromium源码和DEPS依赖、应用补丁并编译内核，再打包本工程。无需额外取得作者的私有子仓库。
+本仓库需要配套内核编译产生的原生库、ICU、PAK 语言和界面资源以及 V8 快照。先获取固定版本的 Chromium 源码与 DEPS 依赖，应用补丁并编译内核，再打包本工程。[内核构建说明](https://github.com/jtaizhang/chromium-ohos/tree/fb5a59e8f3eb9a7cbd61181edb4a57892bb912b9#从两个仓库构建完整-hap)
 
 应用版本当前为 `1.0.6`；它与Chromium内核版本 `158.0.8116.0` 分开管理。更新内核后，需要同步资源并重新生成HAP，设备中的内核才会更新。
 
@@ -59,8 +61,9 @@ web_engine/src/main/resources/resfile/
 当前自动构建脚本默认使用历史本地目录名。公开仓库名可以保持现在的名称，克隆时指定本地目录即可：
 
 ```sh
-git clone git@github.com:nimmi114514/chromium-ohos.git chromium158-ohos
-git clone git@github.com:nimmi114514/chromium-desktop-ohos.git chromium-2in1-hap
+git clone https://github.com/jtaizhang/chromium-ohos.git chromium158-ohos
+git -C chromium158-ohos checkout --detach fb5a59e8f3eb9a7cbd61181edb4a57892bb912b9
+git clone https://github.com/jtaizhang/chromium-desktop-ohos.git chromium-2in1-hap
 ```
 
 目录布局为：
@@ -72,11 +75,11 @@ workspace/
 └── chromium-2in1-hap/    本 HAP 工程
 ```
 
-也可使用 HTTPS 克隆。若修改本地目录名，打包时需通过内核脚本的 `--hap-project` 指定本工程路径。
+若修改本地目录名，打包时需通过内核脚本的 `--hap-project` 指定本工程路径。
 
 ## 构建与打包
 
-已用环境为 Windows DevEco Studio 26 + API 26 SDK，以及负责原生内核编译的 WSL2。首次构建请完整执行[内核仓库的构建流程](https://github.com/nimmi114514/chromium-ohos#从两个仓库构建完整-hap)：包括固定depot_tools、gclient同步Git及CIPD/GCS依赖、prepare_build生成版本文件、补丁、SDK导入与原生编译。下面是完成那些步骤后的HAP阶段说明。
+已用环境为 Windows DevEco Studio 26 + API 26 SDK，以及负责原生内核编译的 WSL2。克隆上面的两个工程后，按配套内核的说明获取依赖、生成版本文件、应用内核补丁、导入 SDK 并编译。下文接续 HAP 打包步骤。[内核构建说明](https://github.com/jtaizhang/chromium-ohos/tree/fb5a59e8f3eb9a7cbd61181edb4a57892bb912b9#从两个仓库构建完整-hap)
 
 ### 1. 编译内核
 
