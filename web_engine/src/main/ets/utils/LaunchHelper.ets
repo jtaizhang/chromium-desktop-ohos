@@ -35,6 +35,23 @@ import { BusinessError } from '@kit.BasicServicesKit';
 const TAG: string = 'LaunchHelper';
 
 export default class LaunchHelper {
+  static getWebWindowRequest(want: Want): boolean | undefined {
+    const params = want.parameters;
+    if (!params || params.instanceKey || params.appId !== undefined ||
+        params.webappWindow !== undefined || typeof want.uri !== 'string' ||
+        !/^https?:\/\//i.test(want.uri)) {
+      return undefined;
+    }
+    const flag = params.openInNewWindow;
+    if (flag === true || flag === 'true') {
+      return true;
+    }
+    if (flag === false || flag === 'false') {
+      return false;
+    }
+    return undefined;
+  }
+
   static LaunchWithOptions(uiContext: Context | undefined,
                            want: Want,
                            options: StartOptions): boolean {

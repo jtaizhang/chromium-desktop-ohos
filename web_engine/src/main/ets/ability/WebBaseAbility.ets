@@ -39,6 +39,7 @@ import CheckEmptyUtils from '../utils/CheckEmptyUtils';
 import { WebProxy } from '../interface/WebProxy';
 import { common } from '@kit.AbilityKit';
 import { BusinessError, deviceInfo, settings } from '@kit.BasicServicesKit';
+import LaunchHelper from '../utils/LaunchHelper';
 import { WebAbilityStage } from '../application/WebAbilityStage';
 import { CmdArgsHelper } from '../utils/CmdArgsHelper';
 import { CommonDependencyProvider } from '../common/CommonDependencyProvider';
@@ -115,7 +116,7 @@ export class WebBaseAbility extends UIAbility implements WebProxy {
 
     if (CheckEmptyUtils.isEmpty(this.xcomponentId)) {
       LogUtil.info(TAG, 'onCreate, Allocate xcomponent id');
-      if (want.parameters?.openInNewWindow) {
+      if (want.parameters?.openInNewWindow && LaunchHelper.getWebWindowRequest(want) === undefined) {
         this.xcomponentId = WebAbilityStage.X_COMPONENT_ID;
         return;
       }

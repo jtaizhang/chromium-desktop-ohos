@@ -40,6 +40,7 @@ export enum CommandType {
   kGetLastActiveWidget,
   kOpenURL,
   kAppExit,
+  kOpenWebUrlInNewWindow,
 };
 
 // From the setWindowDecorHeight interface description in @ohos.window.ts

@@ -2,6 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+import LaunchHelper from '../utils/LaunchHelper';
 import AbilityStage from '@ohos.app.ability.AbilityStage';
 import Inject from '../common/InjectModule';
 import JsBindingUtils from '../utils/JsBindingUtils';
@@ -38,7 +39,9 @@ export class WebAbilityStage extends AbilityStage {
       return instanceKey.toString();
     }
 
-    if (want.parameters?.openInNewWindow) {
+    // Let an existing Ability forward HTTP(S) once. The native window creation
+    // callback will start its own Ability with the actual widget's instanceKey.
+    if (want.parameters?.openInNewWindow && LaunchHelper.getWebWindowRequest(want) === undefined) {
       this.nativeContext?.ExecuteCommand(
         CommandType.kNewWindow, { url: want.uri });
       let result = this.nativeContext?.ExecuteCommand(

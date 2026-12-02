@@ -19,6 +19,7 @@ import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { DeviceInfoAdapter } from '../adapter/DeviceInfoAdapter';
 import { DisplayAdapter } from  '../adapter/DisplayAdapter';
 import { PermissionManagerAdapter } from '../adapter/PermissionManagerAdapter';
+import LaunchHelper from '../utils/LaunchHelper';
 import { WebBaseAbility } from './WebBaseAbility';
 import lazy { GlobalThisHelper } from '../utils/GlobalThisHelper';
 import { promptAction } from '@kit.ArkUI';
@@ -442,7 +443,9 @@ export class WebAbility extends WebBaseAbility {
         ', moduleName: ' + JSON.stringify(want.moduleName) +
         ', LaunchParam: ' + JSON.stringify(launchParam));
     }
-    if (uriNotNull) {
+    if (LaunchHelper.getWebWindowRequest(want) === true) {
+      this.nativeContext.ExecuteCommand(CommandType.kOpenWebUrlInNewWindow, { url: want.uri });
+    } else if (uriNotNull) {
       let uri = want['uri'] as string;
       this.openNewWindow(uri.replace("file://docs/", "file:///"), false);
     } else if (params !== undefined && params["appId"] !== undefined) {
