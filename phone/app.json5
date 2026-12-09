@@ -1,0 +1,11 @@
+{
+  "app": {
+    "bundleName": "com.example.ohos.chromium.phone",
+    "vendor": "openharmony-tpc",
+    "versionCode": 1000007,
+    "versionName": "1.0.7",
+    "icon": "$media:phone_launcher",
+    "label": "$string:phone_app_name",
+    "configuration": "$profile:configuration"
+  }
+}

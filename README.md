@@ -6,6 +6,8 @@
 
 原132基线提交：[`cc241f6d431c52144afe58f3d4232ca7c9658c43`](https://github.com/Nyaacho0v0/chromium-2in1-hap/commit/cc241f6d431c52144afe58f3d4232ca7c9658c43)。本仓库保留该基线的 Git 历史及沿用文件中的版权和许可声明。
 
+手机版预览使用独立包名 `com.example.ohos.chromium.phone`，其 ArkUI 界面、标签会话恢复和构建步骤见[手机版说明](phone/README.md)。桌面版继续使用 `com.example.ohos.chromium`。
+
 ## 配套内核仓库
 
 这个 fork 已包含资料启动修复（外壳补丁 `0042`）和显式新窗口修复（`0043`）。用本仓库构建时可直接配合下表中的内核提交。桌面壳基于 [nimmi114514 的 v1.0.7](https://github.com/nimmi114514/chromium-desktop-ohos/tree/v1.0.7)。
@@ -42,6 +44,8 @@
 - BGRA/高位深画布呈现保留兼容拷贝路径，普通网页图块仍为 One-copy；Graphite、TreesInViz、WebNN 未启用。
 - DRM受保护内容端到端播放尚未完成，不作为当前已支持功能。
 - Google登录/同步配置沿用原132工程中的社区公开配置；实际可用性受凭证、网络和服务端策略影响。本仓库不提供登录或同步可用性的保证。
+
+桌面版运行 `assembleHap` 后还会将安装包复制到仓库根目录的 `outputs/Chromium_desktop_unsigned.hap`，配置签名时同时生成 `outputs/Chromium_desktop_signed.hap`。原有 Hvigor 模块输出仍可用于下文的校验与安装。
 
 ## 目录结构
 
