@@ -1,3 +1,4 @@
+import { consumeVaultRequest } from '../pages/PhoneVault';
 import { Configuration } from '@ohos.app.ability.Configuration';
 import AbilityConstant from '@ohos.app.ability.AbilityConstant';
 import Want from '@ohos.app.ability.Want';
@@ -5,6 +6,18 @@ import { WebAbility } from 'web_engine';
 import { CommandType, ConfigData } from 'web_engine/src/main/ets/common/Constants';
 
 export default class EntryAbility extends WebAbility {
+  onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    const token = want.parameters?.phoneVaultNonce;
+    const request = consumeVaultRequest(this.context.cacheDir, typeof token === 'string' ? token : '');
+    AppStorage.setOrCreate('phoneVaultRequest', request);
+    super.onCreate(want, launchParam);
+    // Reset a mission label retained from a previous version after an upgrade.
+    super.setWindowTitle('Chromium');
+  }
+
+  // One phone mission hosts all tabs. Keep document titles inside the browser.
+  setWindowTitle(_title: string): void {}
+
   protected usesMeasuredSurfaceBounds(): boolean {
     return true;
   }
@@ -18,7 +31,12 @@ export default class EntryAbility extends WebAbility {
     if (config.colorMode !== undefined) { AppStorage.setOrCreate('phoneEffectiveColorMode', config.colorMode); }
   }
 
-  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+  protected handleNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    if (AppStorage.get<string>('phoneVaultRequest')) { return; }
+    if (want.parameters?.phoneDownloads === true) {
+      AppStorage.setOrCreate('phoneOpenDownloads', true);
+      return;
+    }
     if (want.uri && /^https?:\/\//i.test(want.uri)) {
       const widget = this.xcomponentId.substring(ConfigData.WINDOW_PREFIX.length);
       this.nativeContext.ExecuteCommand(CommandType.kOpenURL, {

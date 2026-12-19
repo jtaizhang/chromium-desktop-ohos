@@ -1,3 +1,6 @@
+import { PhoneColors } from './PhoneThemeColors';
+import { nativeTabScene } from './PhoneLayout';
+
 // The profile favicon database is consulted only for visible rows and tiles.
 export class SiteIcons {
   private images: Map<string, string> = new Map();
@@ -40,10 +43,14 @@ export class SiteIcons {
 
 @Component
 export struct PhoneSiteIcon {
+  @Consume('phoneColors') colors: PhoneColors;
   @Prop @Watch('load') url: string;
   @Prop tile: boolean = false;
+  @Prop searchEngine: boolean = false;
+  @Prop searchTint: ResourceColor | undefined = undefined;
   @Prop diameter: number = 36;
   @Prop history: boolean = false;
+  @Prop strip: boolean = false;
   icons: SiteIcons = new SiteIcons();
   fetch: (url: string) => void = () => {};
   @State private image: string = '';
@@ -62,15 +69,26 @@ export struct PhoneSiteIcon {
 
   build() {
     Stack() {
-      if (this.image) {
-        Image(this.image).width(this.history ? 16 : this.tile ? 24 : this.diameter * 0.75).height(this.history ? 16 : this.tile ? 24 : this.diameter * 0.75).objectFit(ImageFit.Contain)
+      if (this.searchEngine) {
+        if (this.image) {
+          Image(this.image).width(this.diameter).height(this.diameter).objectFit(ImageFit.Contain)
+        } else {
+          Image($r('app.media.phone_search')).width(22).height(22).fillColor(this.searchTint ?? this.colors.subtle)
+        }
+      } else if (nativeTabScene(this.url, false)) {
+        Image(this.url === 'chrome://bookmarks/' ? $r('app.media.phone_menu_bookmarks') :
+          this.url === 'chrome://downloads/' ? $r('app.media.phone_menu_downloads') :
+          this.url === 'chrome://history/' ? $r('app.media.phone_history') : $r('app.media.phone_menu_recent'))
+          .width(this.diameter).height(this.diameter).objectFit(ImageFit.Contain).fillColor(this.colors.ink)
+      } else if (this.image) {
+        Image(this.image).width(this.history || this.strip ? 16 : this.tile ? 24 : this.diameter * 0.75).height(this.history || this.strip ? 16 : this.tile ? 24 : this.diameter * 0.75).objectFit(ImageFit.Contain)
       } else {
         Text(this.url.replace(/^https?:\/\/(www\.)?/i, '').charAt(0).toUpperCase())
-          .fontSize(this.history ? 11 : this.tile ? 14 : this.diameter * 0.43).fontColor(this.tile || this.history ? Color.White : $r('app.color.phone_ink'))
+          .fontSize(this.history ? 11 : this.tile ? 14 : this.diameter * 0.43).fontColor(this.tile || this.history ? Color.White : this.colors.ink)
           .textAlign(TextAlign.Center).width(this.history ? 16 : this.tile ? 26 : this.diameter).height(this.history ? 16 : this.tile ? 26 : this.diameter)
           .borderRadius(this.diameter / 2).backgroundColor(this.tile || this.history ? '#787878' : Color.Transparent)
       }
-    }.width(this.diameter).height(this.diameter).borderRadius(this.diameter / 2)
-      .backgroundColor(this.tile ? $r('app.color.phone_tile') : $r('app.color.phone_field')).accessibilityLevel('no')
+    }.width(this.diameter).height(this.diameter).borderRadius(this.strip ? 0 : this.diameter / 2)
+      .backgroundColor(this.searchEngine || this.strip ? Color.Transparent : this.tile ? this.colors.tile : this.colors.field).accessibilityLevel('no')
   }
 }

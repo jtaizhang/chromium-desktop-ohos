@@ -1,3 +1,7 @@
+import { PhoneColors } from './PhoneThemeColors';
+import { PhoneEdgeStretch, PhoneMotionFrame } from './PhoneMotion';
+import { PhoneInlineSearch } from './PhonePreference';
+import { showPhoneNotice } from 'web_engine/src/main/ets/utils/PhoneNotice';
 import { common, wantConstant } from '@kit.AbilityKit';
 import { fileIo, fileUri, picker, statfs } from '@kit.CoreFileKit';
 import { fileManagerService } from '@kit.FileManagerServiceKit';
@@ -6,6 +10,61 @@ import { image } from '@kit.ImageKit';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { LibraryReply, LibraryRow, nextLibraryRequest } from './PhoneLibrary';
+
+// Chromium Android's downloading_fill_animation_24dp and ic_download_done_24dp_anim.
+// Keep the icon in the banner. The phone has no dedicated toolbar download button.
+@Component
+export struct PhoneDownloadFeedback {
+  @Consume('phoneColors') colors: PhoneColors;
+  @Prop complete: boolean = false;
+  @State private fill: number = 0;
+  @State private opacityValue: number = 1;
+  @State private barStart: number = 0;
+  @State private barEnd: number = 0;
+  @State private pulse: number = 0;
+  private mounted: boolean = false;
+
+  aboutToAppear(): void {
+    this.mounted = true;
+    const ui = this.getUIContext();
+    ui.postFrameCallback(new PhoneMotionFrame(() => {
+      if (!this.mounted) { return; }
+      if (this.complete) {
+        ui.keyframeAnimateTo({iterations:1}, [
+          {duration:100, curve:Curve.Linear, event:() => { this.pulse = 0.2; }},
+          {duration:300, curve:Curve.Linear, event:() => { this.pulse = 0.2; }},
+          {duration:500, curve:Curve.Linear, event:() => { this.pulse = 0; }}
+        ]);
+        return;
+      }
+      ui.keyframeAnimateTo({iterations:-1}, [
+        {duration:800, curve:Curve.Linear, event:() => { this.fill = 20 * 2 / 3; }},
+        {duration:400, curve:Curve.Linear, event:() => { this.fill = 20; this.barEnd = 16; }},
+        {duration:200, curve:Curve.Linear, event:() => { this.opacityValue = 0; this.barStart = 16; }}
+      ]);
+    }));
+  }
+
+  aboutToDisappear(): void { this.mounted = false; }
+
+  build() {
+    Stack({alignContent:Alignment.TopStart}) {
+      if (this.complete) {
+        Circle().width(24).height(24).fill(this.colors.accent).opacity(this.pulse)
+        Image($r('app.media.phone_download_done')).width(24).height(24).fillColor(this.colors.accent)
+      } else {
+        Image($r('app.media.phone_downloading_arrow')).width(24).height(24).fillColor(this.colors.accent).opacity(0.3)
+        Stack({alignContent:Alignment.TopStart}) {
+          Image($r('app.media.phone_downloading_arrow')).width(24).height(24).fillColor(this.colors.accent)
+            .translate({y:24 - this.fill})
+        }.width(24).height(24).clip(true).translate({y:this.fill - 24}).opacity(this.opacityValue)
+        Rect().width(16).height(2).fill(this.colors.accent).opacity(0.3).position({x:4,y:17})
+        Rect().width(16).height(2).fill(this.colors.accent).position({x:4,y:17})
+          .scale({x:(this.barEnd - this.barStart) / 16,y:1,centerX:0}).translate({x:this.barStart})
+      }
+    }.width(24).height(24).clip(true).hitTestBehavior(HitTestMode.None)
+  }
+}
 
 interface DownloadFilter { key: string; text: Resource; icon: Resource; }
 const filters: DownloadFilter[] = [
@@ -38,6 +97,7 @@ interface DownloadLine { date: string; items: LibraryRow[]; }
 
 @Component
 struct DownloadVideoPreview {
+  @Consume('phoneColors') colors: PhoneColors;
   @Prop path: string = '';
   @State frame?: image.PixelMap = undefined;
   private generation: number = 0;
@@ -71,7 +131,7 @@ struct DownloadVideoPreview {
       Stack() {
         Image($r('app.media.phone_dl_play')).width(36).height(36).fillColor('#303030')
       }.width(60).height(60).borderRadius(30).backgroundColor(Color.White).accessibilityLevel('no')
-    }.width('100%').height(200).backgroundColor($r('app.color.phone_field'))
+    }.width('100%').height(200).backgroundColor(this.colors.field)
       .onVisibleAreaChange([0.01],(visible: boolean) => {
         if (visible) { this.readFrame(++this.generation).catch(() => {}); } else { this.clearFrame(); }
       })
@@ -80,24 +140,31 @@ struct DownloadVideoPreview {
 
 @CustomDialog
 struct RenameDownload {
+  colors: PhoneColors = new PhoneColors();
   controller?: CustomDialogController;
   @State name: string = '';
   save: (value: string) => void = () => {};
   build() {
     Column({space:16}) {
-      Text('重命名').fontSize(22).width('100%').fontColor($r('app.color.phone_ink'))
-      TextInput({text:this.name}).id('phoneDownloadName').onChange((v: string) => { this.name = v; })
+      Text('重命名').fontSize(22).width('100%').fontColor(this.colors.ink)
+      TextInput({text:this.name}).id('phoneDownloadName').backgroundColor(this.colors.field)
+        .fontColor(this.colors.ink).caretColor(this.colors.accent).onChange((v: string) => { this.name = v; })
       Row({space:8}) {
-        Button('取消').backgroundColor(Color.Transparent).fontColor($r('app.color.phone_accent')).onClick(() => this.controller?.close())
-        Button('重命名').enabled(!!this.name.trim() && !/[\/\\]/.test(this.name) && !['.','..'].includes(this.name.trim()))
+        Button('取消').backgroundColor(Color.Transparent).fontColor(this.colors.accent).onClick(() => this.controller?.close())
+        Button('重命名').backgroundColor(this.colors.accent).fontColor(this.colors.onSelected)
+          .enabled(!!this.name.trim() && !/[\/\\]/.test(this.name) && !['.','..'].includes(this.name.trim()))
           .onClick(() => { this.save(this.name.trim()); this.controller?.close(); })
       }.width('100%').justifyContent(FlexAlign.End)
-    }.padding(24).backgroundColor($r('app.color.phone_module')).borderRadius(24)
+    }.padding(24).backgroundColor(this.colors.module).borderRadius(24)
   }
 }
 
 @Component
 export struct PhoneDownloads {
+  @Consume('phoneColors') colors: PhoneColors;
+  @Prop inTab: boolean = false;
+  private downloadsScroller: Scroller = new Scroller();
+  private searchScroller: Scroller = new Scroller();
   @Prop topInset: number = 0;
   @Prop bottomInset: number = 0;
   @Prop @Watch('receive') reply: LibraryReply;
@@ -113,13 +180,17 @@ export struct PhoneDownloads {
   private watching: boolean = false;
   private checks: Map<string,fileIo.Watcher> = new Map();
   private checkTimer: number = -1;
-  private undoTimer: number = -1;
+  offerUndo: (message: Resource, finish: (undo: boolean) => void) => void = () => {};
+  finishRemoval: () => void = () => {};
   private visiblePaths: Set<string> = new Set();
   private visibleCheck: number = -1;
   private checkingVisible: boolean = false;
   private renameDialog?: CustomDialogController;
   private clock: number = Date.now();
   @State rows: LibraryRow[] = [];
+  @State private transfers: Map<string, LibraryRow> = new Map();
+  private seenFiles: Set<string> = new Set();
+  private watchGeneration: number = 0;
   @State selected: string[] = [];
   @State pending: LibraryRow[] = [];
   @State filter: string = 'all';
@@ -133,11 +204,15 @@ export struct PhoneDownloads {
     statfs.getTotalSize(context.filesDir).then((size: number) => { this.capacity = size; }).catch(() => {});
   }
   aboutToDisappear(): void {
-    this.commitRemoval();
+    this.finishRemoval();
     this.stopWatching();
   }
   private visibilityChanged(): void {
-    if (!this.front) { this.stopWatching(); return; }
+    if (!this.front) {
+      if (this.pending.length) { this.finishRemoval(); }
+      this.stopWatching();
+      return;
+    }
     if (!this.watching) {
       this.watching = true;
       this.command('watchDownloads','start');
@@ -148,6 +223,8 @@ export struct PhoneDownloads {
     this.load();
   }
   private stopWatching(): void {
+    ++this.watchGeneration;
+    this.seenFiles.clear();
     if (this.watching) { this.watching = false; this.command('watchDownloads','stop'); }
     clearTimeout(this.checkTimer);
     clearInterval(this.visibleCheck);
@@ -170,9 +247,13 @@ export struct PhoneDownloads {
   private async verifyVisibleFiles(): Promise<void> {
     if (!this.watching || this.checkingVisible) { return; }
     this.checkingVisible = true;
+    const generation = this.watchGeneration;
     try {
       for (const path of Array.from(this.visiblePaths)) {
-        try { if (await fileIo.access(path)) { continue; } } catch {}
+        let present = false;
+        try { present = await fileIo.access(path); } catch {}
+        if (generation !== this.watchGeneration) { return; }
+        if (present) { this.seenFiles.add(path); continue; }
         if (this.watching) { this.checkFiles(); }
         break;
       }
@@ -196,26 +277,34 @@ export struct PhoneDownloads {
   }
   private receive(): void {
     if (!this.watching || this.reply.request !== this.request) { return; }
-    const previous = new Set(this.rows.map((row: LibraryRow) => row.id || ''));
+    // Restored records are optimistic until Chromium finishes its disk check.
+    // Announce only a file we have actually seen in this visible session.
+    const previous = new Set(this.rows.filter((row: LibraryRow) => !!row.path && this.seenFiles.has(row.path))
+      .map((row: LibraryRow) => row.id || ''));
     if (this.reply.rows.some((row: LibraryRow) => row.missing && previous.has(row.id || '') &&
        !this.pending.some((p: LibraryRow) => p.id === row.id))) {
       this.toast('文件已被移除');
     }
-    this.rows = this.reply.rows.filter((row: LibraryRow) => !row.missing);
+    const next = this.reply.rows.filter((row: LibraryRow) => !row.missing);
+    const transfers = new Map<string, LibraryRow>();
+    next.forEach((row: LibraryRow) => { if (row.status === 0 && row.id) { transfers.set(row.id, row); } });
+    this.transfers = transfers;
+    this.rows = next;
     this.trackDirectories(this.rows);
     const paths = new Set(this.rows.map((row: LibraryRow) => row.path || ''));
     this.visiblePaths.forEach((path: string) => { if (!paths.has(path)) { this.visiblePaths.delete(path); } });
+    this.seenFiles.forEach((path: string) => { if (!paths.has(path)) { this.seenFiles.delete(path); } });
     const ids = new Set(this.rows.map((row: LibraryRow) => row.id || ''));
     this.selected = this.selected.filter((id: string) => ids.has(id));
     if (this.filter !== 'all' && !this.rows.some((row: LibraryRow) => kind(row) === this.filter)) { this.filter = 'all'; }
     this.loaded = true;
   }
-  private toast(message: string): void { this.getUIContext().getPromptAction().showToast({message:message}); }
+  private toast(message: string): void { showPhoneNotice(this.getUIContext().getHostContext(), message); }
   private visibleRows(search: boolean): LibraryRow[] {
     const query = this.query.trim().toLowerCase();
     return this.rows.filter((row: LibraryRow) => !this.pending.some((p: LibraryRow) => p.id === row.id) &&
       (this.filter === 'all' || kind(row) === this.filter) &&
-      (!search || !query || (row.title + ' ' + (row.url || '')).toLowerCase().includes(query)));
+      (!(search || this.inTab) || !query || (row.title + ' ' + (row.url || '')).toLowerCase().includes(query)));
   }
   private chips(): DownloadFilter[] {
     const kinds = new Set(this.visibleTypes());
@@ -247,6 +336,16 @@ export struct PhoneDownloads {
     return lines;
   }
   private isImage(row: LibraryRow): boolean { return !!row.path && row.status === 1 && kind(row) === 'image'; }
+  // ArkUI removes the menu anchor when a ForEach key changes. Keep live
+  // counters outside the key, but rebuild when actions or layout change.
+  private lineKey(line: DownloadLine): string {
+    const item = line.items[0];
+    if (item.status !== 0) { return JSON.stringify(line); }
+    return JSON.stringify([line.date, item.id, item.title, item.mime, item.paused, item.canResume, item.status]);
+  }
+  private current(row: LibraryRow): LibraryRow {
+    return row.status === 0 ? this.transfers.get(row.id || '') || row : row;
+  }
   private detail(row: LibraryRow): string {
     const size = row.bytes ? bytes(row.bytes) : '';
     if (row.paused) { return '已暂停' + (size ? ' · ' + size : ''); }
@@ -257,6 +356,7 @@ export struct PhoneDownloads {
   private backEventReceived(): void { if (this.front) { this.back(); } }
   private back(): void {
     if (this.selected.length) { this.selected = []; }
+    else if (this.inTab && this.query) { this.query = ''; }
     else if (this.paths.size()) { this.paths.pop(); this.query = ''; }
     else { this.close(); }
   }
@@ -296,19 +396,23 @@ export struct PhoneDownloads {
     } catch { this.toast('找不到可打开此文件的应用'); }
   }
   private rename(row: LibraryRow): void {
-    this.renameDialog = new CustomDialogController({builder:RenameDownload({name:row.title,save:(name: string) => {
+    this.renameDialog = new CustomDialogController({builder:RenameDownload({colors:this.colors,name:row.title,save:(name: string) => {
       if (name !== row.title) { this.command('renameDownload',JSON.stringify({id:row.id,name:name})); }
     }}),autoCancel:true,customStyle:true});
     this.renameDialog.open();
   }
   private remove(items: LibraryRow[]): void {
-    this.commitRemoval();
+    if (!items.length) { return; }
+    this.finishRemoval();
     this.pending = items;
     this.selected = [];
-    this.undoTimer = setTimeout(() => this.commitRemoval(),5500);
+    const message = items.length === 1 ? $r('app.string.phone_dl_deleted', items[0].title) :
+      $r('app.string.phone_dl_deleted_many', String(items.length));
+    this.offerUndo(message, (undo: boolean) => {
+      if (undo) { this.pending = []; } else { this.commitRemoval(); }
+    });
   }
   private commitRemoval(): void {
-    clearTimeout(this.undoTimer);
     const items = this.pending;
     if (items.length) {
       this.pending = [];
@@ -372,7 +476,7 @@ export struct PhoneDownloads {
 
   @Builder
   actionIcon(icon: Resource, label: string, id: string, click: () => void) {
-    Button({type:ButtonType.Circle}) { Image(icon).width(24).height(24).fillColor($r('app.color.phone_subtle')) }
+    Button({type:ButtonType.Circle}) { Image(icon).width(24).height(24).fillColor(this.colors.subtle) }
       .id(id).height(48).width(48).padding(0).backgroundColor(Color.Transparent).accessibilityText(label).onClick(click)
   }
   @Builder
@@ -380,7 +484,7 @@ export struct PhoneDownloads {
     Row() {
       if (this.selected.length || search) { this.actionIcon($r('app.media.phone_back'),'返回','downloadBack',() => this.back()) }
       if (this.selected.length) {
-        Text(String(this.selected.length)).id('downloadSelectionCount').fontSize(20).layoutWeight(1).fontColor($r('app.color.phone_ink'))
+        Text(String(this.selected.length)).id('downloadSelectionCount').fontSize(20).layoutWeight(1).fontColor(this.colors.ink)
         if (this.chosen().every((row: LibraryRow) => !!row.path)) {
           this.actionIcon($r('app.media.phone_share'),'分享','downloadShare',() => { this.share(this.chosen()); })
         }
@@ -392,17 +496,19 @@ export struct PhoneDownloads {
           .onVisibleAreaChange([0.01],(visible: boolean) => { if (visible) { try { this.getUIContext().getFocusController().requestFocus('phoneDownloadSearch'); } catch {} } })
         if (this.query) { this.actionIcon($r('app.media.phone_close'),'清除搜索内容','downloadResetQuery',() => { this.query = ''; }) }
       } else {
-        Text($r('app.string.phone_dl_title')).fontSize(22).margin({left:12}).layoutWeight(1).fontColor($r('app.color.phone_ink'))
+        Text($r('app.string.phone_dl_title')).fontSize(22).margin({left:this.inTab ? 25 : 12}).layoutWeight(1).fontColor(this.colors.ink)
         this.actionIcon($r('app.media.phone_settings'),'设置','downloadSettings',this.settings)
-        this.actionIcon($r('app.media.phone_search'),'搜索','downloadSearchAction',() => { if (!this.paths.size()) { this.paths.pushPathByName('search',undefined); } })
-        this.actionIcon($r('app.media.phone_close'),'关闭','downloadClose',this.close)
+        if (!this.inTab) {
+          this.actionIcon($r('app.media.phone_search'),'搜索','downloadSearchAction',() => { if (!this.paths.size()) { this.paths.pushPathByName('search',undefined); } })
+          this.actionIcon($r('app.media.phone_close'),'关闭','downloadClose',this.close)
+        }
       }
-    }.height(56).width('100%').padding({left:4,right:4})
-      .backgroundColor(this.selected.length ? $r('app.color.phone_tile') : $r('app.color.phone_toolbar'))
+    }.height(56 + this.topInset).width('100%').padding({left:4,right:4,top:this.topInset})
+      .backgroundColor(this.selected.length ? this.colors.tile : this.colors.toolbar)
   }
   @Builder
   more(row: LibraryRow) {
-    Button({type:ButtonType.Circle}) { Image($r('app.media.phone_more')).width(24).height(24).fillColor($r('app.color.phone_subtle')) }
+    Button({type:ButtonType.Circle}) { Image($r('app.media.phone_more')).width(24).height(24).fillColor(this.colors.subtle) }
       .id('downloadMore-'+row.id).width(48).height(48).padding(0).backgroundColor(Color.Transparent)
       .accessibilityText('更多选项，'+row.title).bindMenu(this.choices(row))
   }
@@ -410,23 +516,23 @@ export struct PhoneDownloads {
   itemIcon(row: LibraryRow) {
     if (this.selected.includes(row.id || '')) {
       Text('✓').width(36).height(36).textAlign(TextAlign.Center).fontSize(22).borderRadius(18)
-        .fontColor($r('app.color.phone_on_selected')).backgroundColor($r('app.color.phone_accent'))
+        .fontColor(this.colors.onSelected).backgroundColor(this.colors.accent)
     } else {
       Image(kind(row) === 'other' && /pdf|document|text\//.test(row.mime || '') ? $r('app.media.phone_dl_document') :
         (filters.find((f: DownloadFilter) => f.key === kind(row)) || filters[5]).icon)
-        .width(24).height(24).fillColor($r('app.color.phone_subtle'))
+        .width(24).height(24).fillColor(this.colors.subtle)
     }
   }
   @Builder
   row(row: LibraryRow) {
     Row() {
       Row({space:16}) {
-        Stack() { this.itemIcon(row) }.width(36).height(36).borderRadius(18).backgroundColor($r('app.color.phone_field'))
+        Stack() { this.itemIcon(row) }.width(36).height(36).borderRadius(18).backgroundColor(this.colors.field)
         Column({space:2}) {
-          Text(row.title).fontSize(16).lineHeight(22).fontColor($r('app.color.phone_ink')).maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis})
-          Text(this.detail(row)).fontSize(14).lineHeight(20).fontColor($r('app.color.phone_subtle')).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
-          if (row.status === 0 && row.totalBytes && row.totalBytes > 0) {
-            Progress({value:row.bytes || 0,total:row.totalBytes,type:ProgressType.Linear}).height(2).width('100%')
+          Text(row.title).fontSize(16).lineHeight(22).fontColor(this.colors.ink).maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis})
+          Text(this.detail(this.current(row))).fontSize(14).lineHeight(20).fontColor(this.colors.subtle).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
+          if (row.status === 0 && (this.current(row).totalBytes || 0) > 0) {
+            Progress({value:this.current(row).bytes || 0,total:this.current(row).totalBytes || 1,type:ProgressType.Linear}).height(2).width('100%')
           }
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.constraintSize({minHeight:64}).layoutWeight(1).padding({left:16,top:8,bottom:8})
@@ -436,7 +542,7 @@ export struct PhoneDownloads {
           TapGesture().onAction(() => { this.open(row); })))
       if (!this.selected.length) { this.more(row) }
     }.width('100%').padding({right:4})
-      .backgroundColor(this.selected.includes(row.id || '') ? $r('app.color.phone_tile') : Color.Transparent)
+      .backgroundColor(this.selected.includes(row.id || '') ? this.colors.tile : Color.Transparent)
   }
   @Builder
   video(row: LibraryRow) {
@@ -450,14 +556,14 @@ export struct PhoneDownloads {
           TapGesture().onAction(() => { this.open(row); })))
       Row() {
         Column({space:2}) {
-          Text(row.title).fontSize(16).fontColor($r('app.color.phone_ink')).maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis})
-          Text(this.detail(row)).fontSize(14).fontColor($r('app.color.phone_subtle')).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
+          Text(row.title).fontSize(16).fontColor(this.colors.ink).maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis})
+          Text(this.detail(row)).fontSize(14).fontColor(this.colors.subtle).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
         }.layoutWeight(1).alignItems(HorizontalAlign.Start).padding({left:16,top:11,bottom:11})
           .gesture(GestureGroup(GestureMode.Exclusive,LongPressGesture().onAction(() => this.toggle(row)),
             TapGesture().onAction(() => { this.open(row); })))
         if (!this.selected.length) { this.more(row) }
       }.width('100%')
-    }.borderRadius(12).clip(true).backgroundColor($r('app.color.phone_module')).margin({left:16,right:16,top:4,bottom:4})
+    }.borderRadius(12).clip(true).backgroundColor(this.colors.module).margin({left:16,right:16,top:4,bottom:4})
   }
   @Builder
   photo(row: LibraryRow, wide: boolean) {
@@ -474,60 +580,60 @@ export struct PhoneDownloads {
   content(search: boolean) {
     Column() {
       this.downloadToolbar(search)
-      List() {
-        if (!search) {
-          if (this.capacity > 0) {
-            ListItem() { Text($r('app.string.phone_dl_storage',bytes(this.rows.reduce((sum: number,row: LibraryRow) => sum + (row.bytes || 0),0)),bytes(this.capacity)))
-              .fontSize(12).fontColor($r('app.color.phone_subtle')).width('100%').padding({left:16,top:8,bottom:8}) }
-          }
-          if (this.chips().length > 0) {
+      PhoneEdgeStretch({ scroller: search ? this.searchScroller : this.downloadsScroller }) {
+        List({ scroller: search ? this.searchScroller : this.downloadsScroller }) {
+          if (this.inTab) {
             ListItem() {
-              Scroll() { Row({space:8}) {
-                ForEach(this.chips(), (f: DownloadFilter) => {
-                  Button({type:ButtonType.Capsule}) {
-                    Row({space:6}) {
-                      if (this.filter === f.key) { Text('✓').fontSize(16).fontColor($r('app.color.phone_on_selected')) }
-                      else { Image(f.icon).height(18).width(18).fillColor($r('app.color.phone_subtle')) }
-                      Text(f.text).fontSize(14).fontColor(this.filter === f.key ? $r('app.color.phone_on_selected') : $r('app.color.phone_ink'))
-                    }
-                  }.height(32).padding({left:12,right:12}).accessibilityText(f.text)
-                    .backgroundColor(this.filter === f.key ? $r('app.color.phone_selected') : $r('app.color.phone_field'))
-                    .onClick(() => { this.filter = f.key; this.selected = []; })
-                }, (f: DownloadFilter) => f.key)
-              }.padding({left:16,right:16}) }.width('100%').scrollable(ScrollDirection.Horizontal).align(Alignment.Start).scrollBar(BarState.Off)
+              PhoneInlineSearch({value:this.query,hint:$r('app.string.phone_dl_search'),
+                change:(text: string) => { this.query = text; this.selected = []; }})
+            }.padding({left:14, right:14, bottom:2})
+          }
+          if (!search) {
+            if (this.capacity > 0) {
+              ListItem() { Text($r('app.string.phone_dl_storage',bytes(this.rows.reduce((sum: number,row: LibraryRow) => sum + (row.bytes || 0),0)),bytes(this.capacity)))
+                .fontSize(12).fontColor(this.colors.subtle).width('100%').padding({left:16,top:8,bottom:8}) }
+            }
+            if (this.chips().length > 0) {
+              ListItem() {
+                Scroll() { Row({space:8}) {
+                  ForEach(this.chips(), (f: DownloadFilter) => {
+                    Button({type:ButtonType.Capsule}) {
+                      Row({space:6}) {
+                        if (this.filter === f.key) { Text('✓').fontSize(16).fontColor(this.colors.onSelected) }
+                        else { Image(f.icon).height(18).width(18).fillColor(this.colors.subtle) }
+                        Text(f.text).fontSize(14).fontColor(this.filter === f.key ? this.colors.onSelected : this.colors.ink)
+                      }
+                    }.height(32).padding({left:12,right:12}).accessibilityText(f.text)
+                      .backgroundColor(this.filter === f.key ? this.colors.selected : this.colors.field)
+                      .onClick(() => { this.filter = f.key; this.selected = []; })
+                  }, (f: DownloadFilter) => f.key)
+                }.padding({left:16,right:16}) }.width('100%').scrollable(ScrollDirection.Horizontal).align(Alignment.Start).scrollBar(BarState.Off)
+              }
             }
           }
+          ForEach(this.lines(search),(line: DownloadLine) => {
+            ListItem() { Column() {
+              if (line.date) { Text(line.date).width('100%').fontSize(16).fontColor(this.colors.ink).padding({left:16,top:16,bottom:8}) }
+              if (this.isImage(line.items[0])) {
+                Row({space:4}) { ForEach(line.items,(item: LibraryRow) => { this.photo(item,line.items.length === 1) },(item: LibraryRow) => item.id || '') }
+                  .width('100%').padding({left:16,right:16,top:2,bottom:2})
+              } else if (line.items[0].path && kind(line.items[0]) === 'video') { this.video(line.items[0]) }
+              else { this.row(line.items[0]) }
+            }.width('100%') }
+          }, (line: DownloadLine) => this.lineKey(line))
+        }.edgeEffect(EdgeEffect.None).width('100%').layoutWeight(this.visibleRows(search).length ? 1 : 0)
+          .height(this.visibleRows(search).length ? '100%' : 'auto').contentEndOffset(this.visibleRows(search).length ? this.bottomInset : 0)
+        if (!this.visibleRows(search).length) {
+          Column({space:12}) {
+            if (this.loaded) {
+              Image($r('app.media.phone_empty_downloads')).width(130).height(130)
+              Text((search || this.inTab) && this.query ? $r('app.string.phone_dl_none') : $r('app.string.phone_dl_empty')).fontSize(20).fontColor(this.colors.ink).textAlign(TextAlign.Center)
+              if (!(search || this.inTab) || !this.query) { Text($r('app.string.phone_dl_hint')).fontSize(14).fontColor(this.colors.subtle).textAlign(TextAlign.Center) }
+            }
+          }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center).padding({left:24,right:24,bottom:this.bottomInset})
         }
-        ForEach(this.lines(search),(line: DownloadLine) => {
-          ListItem() { Column() {
-            if (line.date) { Text(line.date).width('100%').fontSize(16).fontColor($r('app.color.phone_ink')).padding({left:16,top:16,bottom:8}) }
-            if (this.isImage(line.items[0])) {
-              Row({space:4}) { ForEach(line.items,(item: LibraryRow) => { this.photo(item,line.items.length === 1) },(item: LibraryRow) => item.id || '') }
-                .width('100%').padding({left:16,right:16,top:2,bottom:2})
-            } else if (line.items[0].path && kind(line.items[0]) === 'video') { this.video(line.items[0]) }
-            else { this.row(line.items[0]) }
-          }.width('100%') }
-        }, (line: DownloadLine) => JSON.stringify(line))
-      }.width('100%').layoutWeight(this.visibleRows(search).length ? 1 : 0)
-        .height(this.visibleRows(search).length ? '100%' : 'auto').contentEndOffset(this.visibleRows(search).length ? this.bottomInset : 0)
-      if (!this.visibleRows(search).length) {
-        Column({space:12}) {
-          if (this.loaded) {
-            Image($r('app.media.phone_empty_downloads')).width(130).height(130)
-            Text(search && this.query ? $r('app.string.phone_dl_none') : $r('app.string.phone_dl_empty')).fontSize(20).fontColor($r('app.color.phone_ink')).textAlign(TextAlign.Center)
-            if (!search || !this.query) { Text($r('app.string.phone_dl_hint')).fontSize(14).fontColor($r('app.color.phone_subtle')).textAlign(TextAlign.Center) }
-          }
-        }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center).padding({left:24,right:24,bottom:this.bottomInset})
       }
-      if (this.pending.length) {
-        Row() {
-          Text(this.pending.length === 1 ? $r('app.string.phone_dl_deleted',this.pending[0].title) :
-            $r('app.string.phone_dl_deleted_many',String(this.pending.length))).layoutWeight(1).fontColor(Color.White).maxLines(2)
-          Button($r('app.string.phone_dl_undo')).id('downloadUndo').backgroundColor(Color.Transparent).fontColor(Color.White)
-            .onClick(() => { clearTimeout(this.undoTimer); this.pending = []; })
-        }.width('100%').backgroundColor('#323232').padding({left:16,right:8,bottom:this.bottomInset})
-      }
-    }.height('100%').width('100%').padding({top:this.topInset}).backgroundColor($r('app.color.phone_page'))
+    }.height('100%').width('100%').backgroundColor(this.colors.page)
   }
   @Builder
   destination(name: string) {

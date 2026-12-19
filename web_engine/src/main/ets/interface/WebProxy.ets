@@ -13,6 +13,8 @@ export interface WebProxy {
   getWindowId: () => string;
   closeWindow: () => void;
   setWindowTitle: (title:string) => void;
+  updateStatusBarColor?: (rgb: number, lightIcons: boolean) => void;
+  updateCaptionHeight?: (heightPx: number) => void;
   createSubWindow: (name: string) => Promise<window.Window>;
   getOriginWindowId: () => number;
   updateAvoidAreaStatus: (isFullScreen: boolean) => void;

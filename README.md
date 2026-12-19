@@ -1,153 +1,106 @@
-# Chromium Desktop for OHOS
+# Chromium for OHOS
 
-面向 **HarmonyOS / OHOS 平板与 2in1 设备**的 Chromium 桌面浏览器 HAP 应用工程，当前接入 **Chromium 158.0.8127.107 / arm64 / API 26**。
+适配 HarmonyOS / OpenHarmony（arm64 / API 26）的 Chromium 158.0.8127.107 浏览器 HAP 工程，桌面版和手机版的应用版本均为 1.1.1。
 
-**本仓库在 [Nyaacho0v0/chromium-2in1-hap](https://github.com/Nyaacho0v0/chromium-2in1-hap) 的 Chromium 132 HAP 工程基础上继续开发。** 原作者及上游社区提供了应用壳、系统接口桥接和打包基础；本项目在这些工作的基础上接入158内核并进行兼容性适配。感谢原作者与相关贡献者。
+| 版本               | 适用设备   | 架构与界面                                                   |
+| :----------------- | :--------- | :----------------------------------------------------------- |
+| **桌面版**         | 平板、2in1 | Chromium 158.0.8127.107 桌面浏览器，支持多窗口                 |
+| **手机版（预览）** | 手机       | ArkUI 原生手机界面，使用 Chromium 158 内核 |
 
-原132基线提交：[`cc241f6d431c52144afe58f3d4232ca7c9658c43`](https://github.com/Nyaacho0v0/chromium-2in1-hap/commit/cc241f6d431c52144afe58f3d4232ca7c9658c43)。本仓库保留该基线的 Git 历史及沿用文件中的版权和许可声明。
+本分支同步自 [上游 9944170](https://github.com/nimmi114514/chromium-desktop-ohos/tree/9944170e67702a040359809144a7426b9e8c4415)，保留显式 HTTP(S) 新窗口请求。请配合本 fork 的内核构建，勿重复应用历史 HAP 补丁。
 
-手机版预览使用独立包名 `com.example.ohos.chromium.phone`，其 ArkUI 界面、标签会话恢复和构建步骤见[手机版说明](phone/README.md)。桌面版继续使用 `com.example.ohos.chromium`。
+## 仓库架构与前置依赖
 
-## 配套内核仓库
+本仓库仅包含应用壳与打包工程，**无法单独编译出完整浏览器**。构建前需先在配套内核仓库编译原生库与运行资源：
 
-这个 fork 已包含资料启动修复（外壳补丁 `0042`）和显式新窗口修复（`0043`）。用本仓库构建时可直接配合下表中的内核提交。桌面壳基于 [nimmi114514 的 v1.0.7](https://github.com/nimmi114514/chromium-desktop-ohos/tree/v1.0.7)。
+| 仓库                                                         | 职责                                              |
+| :----------------------------------------------------------- | :------------------------------------------------ |
+| **[chromium-ohos](https://github.com/jtaizhang/chromium-ohos)** | Chromium 158 内核源码补丁、依赖适配与原生构建工具 |
+| **[chromium-desktop-ohos](https://github.com/jtaizhang/chromium-desktop-ohos)**（本仓库） | ArkTS 应用壳、系统接口桥接、应用配置与 HAP 打包   |
 
-| 仓库 | 内容 |
-| --- | --- |
-| [jtaizhang/chromium-ohos · d9b1e3e](https://github.com/jtaizhang/chromium-ohos/tree/d9b1e3ee99d63a8e47213ccfb71be1ba0d32011e) | Chromium 158 内核、资料目录锁、固定垂直标签栏布局和后台标签画面回收 |
-| [jtaizhang/chromium-desktop-ohos](https://github.com/jtaizhang/chromium-desktop-ohos)（本仓库） | ArkTS 应用壳、启动请求处理、系统桥接和 HAP 打包工程 |
+## 核心特性与版本说明
 
-本仓库需要配套内核编译产生的原生库、ICU、PAK 语言和界面资源以及 V8 快照。先获取固定版本的 Chromium 源码与 DEPS 依赖，应用补丁并编译内核，再打包本工程。[内核构建说明](https://github.com/jtaizhang/chromium-ohos/tree/d9b1e3ee99d63a8e47213ccfb71be1ba0d32011e#从两个仓库构建完整-hap)
+- **桌面版通行密钥**支持鸿蒙系统认证器、Google 密码管理工具和其他设备扫码。可选方式取决于网站请求、设备能力和已有凭据。扫码界面只在蓝牙扫描启动后显示二维码，关闭弹窗即停止扫描。
+- **手机版**：
+  - 提供独立手机版界面（新标签页、标签总览、历史、书签、下载），包名为 `com.example.ohos.chromium.phone`，输出路径 `phone/outputs/`（详见 [手机版构建说明](phone/README.md)）。
+  - 支持 Google 账号登录与同步、系统分享、图片选择、密码自动填充及冷启动标签恢复。
+- **相对 132 基线的核心改进**：
+  - 升级接入 Chromium 158 与 API 26 构建配置，压缩打包原生库并排除冗余 `.pak.info` 映射文件。
+  - 按实际构建配置选择 V8 快照，保留全部语言资源 PAK。
+  - 补充显示 HDR、亮度与色彩能力桥接，恢复屏幕锁定认证与 PIN 能力查询。
 
-应用包版本为 `1.0.7`，浏览器内核版本为 `158.0.8127.107`。更新内核后，需要同步资源并重新生成HAP，设备中的内核才会更新。
+## 现状与已知限制
 
-## 相对132工程的主要改动
-
-- 接入固定版本 Chromium 158，使用 API 26 构建配置。
-- 适配158的库和资源打包方式，按实际构建配置选择 V8 快照，保留全部语言 PAK。
-- 压缩打包原生库，排除运行时不需要的 `.pak.info` 构建映射文件。
-- 调整上下文路径和应用存储桥接，匹配当前应用身份。
-- 补充显示 HDR、亮度与色彩能力桥接，完善亮度观察者的清理。
-- 恢复屏幕锁定认证入口及 PIN 能力查询。
-
-标签栏、渲染、媒体解码、密码填充策略及窗口隐私状态等 C++ 改动位于配套内核仓库。
-
-## 当前状态与限制
-
-项目仍在适配和回归阶段。已有桌面界面、中文资源、AVC/HEVC硬件解码、HDR本地样本和WebGPU等方向的实现与验证记录，不表示所有网站、扩展和系统功能均已验收。
-
-完整验证范围见内核仓库的 [STATUS.md](https://github.com/nimmi114514/chromium-ohos/blob/master/STATUS.md) 和 [2026-10-28交付记录](https://github.com/nimmi114514/chromium-ohos/blob/master/docs/delivery-2026-10-28.md)。
-
-- 硬件解码格式取决于设备能力；HDR网站选流与面板绝对亮度、色准尚未完整验收。
-- 配套内核支持 DrDc 独立合成线程、Vulkan/Dawn WebGPU；支持的驱动上，默认 RGBA 画布通过 NativeBuffer 共享呈现。
-- 8bit Canvas2D/WebGL/ImageBitmap 和 AVC/HEVC 视频导入通过 GPU 转换与共享，避免 CPU 像素回读和重新上传；仍可能有 GPU 拷贝。
-- BGRA/高位深画布呈现保留兼容拷贝路径，普通网页图块仍为 One-copy；Graphite、TreesInViz、WebNN 未启用。
-- DRM受保护内容端到端播放尚未完成，不作为当前已支持功能。
-- Google登录/同步配置沿用原132工程中的社区公开配置；实际可用性受凭证、网络和服务端策略影响。本仓库不提供登录或同步可用性的保证。
-
-桌面版运行 `assembleHap` 后还会将安装包复制到仓库根目录的 `outputs/Chromium_desktop_unsigned.hap`，配置签名时同时生成 `outputs/Chromium_desktop_signed.hap`。原有 Hvigor 模块输出仍可用于下文的校验与安装。
+- **渲染与媒体**：支持 AVC/HEVC 硬件解码、DrDc 独立合成线程、Vulkan/Dawn WebGPU 及基础 HDR 播放；网站 HDR 选流与面板色准尚未完整验收。
+- **未启用/未支持项**：Graphite、TreesInViz、WebNN 暂未启用；DRM 受保护内容（如 Widevine 会员视频）暂不支持。
+- **账号同步**：支持 Google 账号登录与同步（需要自备 OAuth client id / 代理环境）。
 
 ## 目录结构
 
 ```text
-AppScope/                   应用身份、名称、图标与应用级资源
-chromium/                   HAP 入口模块
-web_engine/                 ArkTS 系统接口与浏览器应用封装
-scripts/                    内核运行时准备脚本
-build-profile.json5         API 26 构建配置，仓库不含个人签名配置
-chromium/libs/arm64-v8a/     同步后的原生库，不提交
-web_engine/src/main/resources/resfile/
-                            同步后的 ICU、PAK、V8 快照，不提交
+AppScope/                              # 应用身份、名称、图标等全局配置
+chromium/                              # 桌面版 HAP 入口模块
+├── libs/arm64-v8a/                    # [构建产物] 同步后的原生库（不入库）
+web_engine/                            # ArkTS 系统桥接与浏览器核心封装
+├── src/main/resources/resfile/        # [构建产物] 同步后的 ICU、PAK 与 V8 快照（不入库）
+phone/                                 # 手机版 ArkUI 界面、补丁与独立打包脚本
+scripts/                               # 内核运行时准备脚本
+build-profile.json5                    # API 26 构建配置模板
 ```
 
-## 获取工程
+## 快速构建与安装（桌面版）
 
-当前自动构建脚本默认使用历史本地目录名。公开仓库名可以保持现在的名称，克隆时指定本地目录即可：
+> **环境要求**：Windows DevEco Studio 26（含 API 26 SDK）+ WSL2（用于编译原生内核）。首次构建请先完整执行[内核仓库构建流程](https://github.com/jtaizhang/chromium-ohos)。
+
+### 1. 克隆项目（保持同级目录）
 
 ```sh
 git clone https://github.com/jtaizhang/chromium-ohos.git chromium158-ohos
-git -C chromium158-ohos checkout --detach d9b1e3ee99d63a8e47213ccfb71be1ba0d32011e
 git clone https://github.com/jtaizhang/chromium-desktop-ohos.git chromium-2in1-hap
 ```
 
-目录布局为：
-
-```text
-workspace/
-├── chromium158-ohos/      内核移植仓库
-│   └── src/out/OHOS/     原生编译输出
-└── chromium-2in1-hap/    本 HAP 工程
-```
-
-若修改本地目录名，打包时需通过内核脚本的 `--hap-project` 指定本工程路径。
-
-## 构建与打包
-
-已用环境为 Windows DevEco Studio 26 + API 26 SDK，以及负责原生内核编译的 WSL2。克隆上面的两个工程后，按配套内核的说明获取依赖、生成版本文件、应用内核补丁、导入 SDK 并编译。下文接续 HAP 打包步骤。[内核构建说明](https://github.com/jtaizhang/chromium-ohos/tree/d9b1e3ee99d63a8e47213ccfb71be1ba0d32011e#从两个仓库构建完整-hap)
-
-### 1. 编译内核
-
-在同级内核移植仓库运行：
+### 2. 编译原生内核
 
 ```sh
 cd chromium158-ohos
 python3 scripts/build_native.py --stage chrome --jobs 4 --keep-going 1
 ```
 
-### 2. 配置本地签名
+### 3. 配置本地签名
 
-在 DevEco Studio 打开 `chromium-2in1-hap`，为包名 `com.example.ohos.chromium` 配置自己的签名。仓库中的 `build-profile.json5` 不包含个人证书、私钥、密码或签名路径。
+使用 DevEco Studio 打开 `chromium-2in1-hap`，在 **Project Structure → Signing Configs** 中为包名 `com.example.ohos.chromium` 配置个人签名证书（勿将私钥或密码提交至 Git）。
 
-配置证书时应与当前应用包名一致。签名前可用 `git update-index --skip-worktree build-profile.json5` 保留本机签名配置；升级仓库模板前备份该配置，再用 `--no-skip-worktree` 恢复跟踪。不要提交包含证书路径、密码或私钥的本机配置。
+桌面版的 `chromium/src/main/module.json5` 已声明 `ohos.permission.ACCESS_FIDO2_ONLINEAUTH`。签名 Profile 的 `allowed-acls` 也要包含这项权限。若更新前的 Profile 没有该项，请在 DevEco Studio 中为桌面包名更新授权和签名配置。手机版的授权不能代替桌面版的授权。
 
-SDK、OHPM/Hvigor下载和个人签名需自行准备，不从作者工作目录复制。使用自己的签名不能直接覆盖另一开发者签名的安装包。若需要更改包名，还需同步应用和桥接配置，以及内核仓库中的打包校验规则。
+> **提示**：可执行 `git update-index --skip-worktree build-profile.json5` 避免本地签名修改污染 Git 状态。
 
-### 3. 同步资源并生成 release HAP
+### 4. 同步资源并打包 HAP
 
-继续在内核移植仓库运行：
+在 `chromium158-ohos` 目录下执行自动同步与打包：
 
 ```sh
 python3 scripts/build_hap.py --stage install
 python3 scripts/build_hap.py --stage hap --build-mode release
 ```
 
-`--stage install` 仅安装OHPM工程依赖，不会安装应用到设备。`--stage hap` 会同步当前内核库和资源，然后调用Windows Hvigor生成HAP，完成包内容及签名校验。
-
-若通过 DevEco Studio 手动打包，先在 WSL 中同步运行时：
+*若通过 DevEco Studio 手动打包，需先在 WSL 中执行运行时同步脚本：*
 
 ```sh
 cd ../chromium-2in1-hap
-bash scripts/prepare_chromium_runtime.sh \
-  ../chromium158-ohos/src \
-  ../chromium158-ohos/src/out/OHOS
+bash scripts/prepare_chromium_runtime.sh ../chromium158-ohos/src ../chromium158-ohos/src/out/OHOS
 ```
 
-第二个参数应显式指定158的 `out/OHOS`；脚本不带该参数时保留原132的 `out/musl_64` 默认值。
+### 5. 安装与启动
 
-### 4. 安装
-
-签名包生成在本工程的：
-
-```text
-chromium/build/default/outputs/default/chromium-default-signed.hap
-```
-
-使用 DevEco Studio SDK 提供的 `hdc` 安装和启动：
+构建产物生成于 `outputs/Chromium_desktop_signed.hap`，使用 `hdc` 安装至设备：
 
 ```sh
-hdc install -r chromium/build/default/outputs/default/chromium-default-signed.hap
+hdc install -r outputs/Chromium_desktop_signed.hap
 hdc shell aa start -a EntryAbility -b com.example.ohos.chromium
 ```
 
-设备连接多个目标时，请用 `hdc -t <设备标识>` 指定目标。
+## 开源致谢
 
-源码仓库不附带原生库、SDK、HAP安装包或个人签名文件。安装包是否发布及对应构建版本，应以实际Release附件与说明为准。
-
-## 来源与致谢
-
-- **[Nyaacho0v0](https://github.com/Nyaacho0v0)**：本项目直接基于其 [chromium-2in1-hap](https://github.com/Nyaacho0v0/chromium-2in1-hap) Chromium 132 工程继续开发。感谢原作者提供的桌面应用工程、系统适配和打包基础。
-- **[OpenHarmony-TPC Chromium 移植项目](https://github.com/OpenHarmony-TPC/chromium_src)**：提供 `pc_chromium_132` 等平台适配工作，是158移植的重要实现参考。
-- **[Chromium 项目](https://chromium.googlesource.com/chromium/src/)**及第三方依赖的维护者：提供浏览器内核和基础组件。
-- 原始文件中署名的 **Haitai FangYuan** 等贡献者，以及持续完善OHOS生态的社区开发者。
-
-本项目的158适配是在上述工作上继续进行的；沿用文件保留原有版权及许可声明，内核和第三方组件的许可信息见相应上游源码。
+- **[Nyaacho0v0/chromium-2in1-hap](https://github.com/Nyaacho0v0/chromium-2in1-hap)**：本项目基于其 Chromium 132 HAP 工程（提交 [`cc241f6`](https://github.com/Nyaacho0v0/chromium-2in1-hap/commit/cc241f6d431c52144afe58f3d4232ca7c9658c43)）继续开发，保留原有版权与许可声明。
+- **[OpenHarmony-TPC](https://github.com/OpenHarmony-TPC/chromium_src)**：提供 `pc_chromium_132` 平台适配参考实现。
+- **[Chromium 项目](https://chromium.googlesource.com/chromium/src/)** 及 **Haitai FangYuan** 等相关社区贡献者。

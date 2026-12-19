@@ -29,6 +29,7 @@
 
 import JsBindingUtils from '../utils/JsBindingUtils';
 import Inject from '../common/InjectModule';
+import { AbilityManager } from '../common/AbilityManager';
 import lazy { AppWindowAdapter } from '../adapter/AppWindowAdapter';
 import type { NewWindowParam, PointCoordinate, WindowBound } from '../interface/CommonInterface';
 import { NodeContent } from '@kit.ArkUI';
@@ -89,6 +90,14 @@ function setTitle(title:string, id: number) {
   implAppWindowAdapter().setTitle(title, id);
 }
 
+function setStatusBarColor(id: number, rgb: number, lightIcons: boolean): void {
+  Inject.get(AbilityManager).getProxy(id)?.updateStatusBarColor?.(rgb, lightIcons);
+}
+
+function setCaptionHeight(id: number, heightPx: number): void {
+  Inject.get(AbilityManager).setCaptionHeight(id, heightPx);
+}
+
 function relaunch() : boolean {
   return implAppWindowAdapter().relaunch();
 }
@@ -144,6 +153,8 @@ export class AppWindowAdapterBind {
     JsBindingUtils.bindFunction("AppWindow.UnMaximize", unMaximize);
     JsBindingUtils.bindFunction("AppWindow.Minimize", minimize);
     JsBindingUtils.bindFunction("AppWindow.SetTitle", setTitle);
+    JsBindingUtils.bindFunction("AppWindow.SetStatusBarColor", setStatusBarColor);
+    JsBindingUtils.bindFunction("AppWindow.SetCaptionHeight", setCaptionHeight);
     JsBindingUtils.bindFunction("AppWindow.ShowWindow", showWindow);
     JsBindingUtils.bindFunction("AppWindow.ActivateWindow", activateWindow);
     JsBindingUtils.bindFunction("AppWindow.Relaunch", relaunch);

@@ -3,6 +3,17 @@
     "name": "chromium",
     "type": "entry",
     "deviceTypes": ["phone"],
+    "requestPermissions": [
+      { "name": "ohos.permission.KEEP_BACKGROUND_RUNNING" },
+      {
+        "name": "ohos.permission.ACCESS_FIDO2_ONLINEAUTH"
+      },
+      {
+        "name": "ohos.permission.ACCESS_BLUETOOTH",
+        "reason": "$string:phone_cable_permission",
+        "usedScene": { "when": "inuse", "abilities": ["EntryAbility"] }
+      }
+    ],
     "querySchemes": ["baidu", "baiduapp", "baiduboxapp", "clash"],
     "compressNativeLibs": true,
     "srcEntry": "./ets/Application/AbilityStage.ets",
@@ -18,6 +29,8 @@
       "startWindowIcon": "$media:app_icon",
       "startWindowBackground": "$color:start_window_background",
       "launchType": "singleton",
+      "backgroundModes": ["dataTransfer"],
+      "orientation": "auto_rotation_restricted",
       "exported": true,
       "skills": [
         { "entities": ["entity.system.home"], "actions": ["action.system.home"] },

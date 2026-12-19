@@ -1,6 +1,38 @@
 {
   "string": [
     {
+      "name": "phone_cable_permission",
+      "value": "Use Bluetooth to check that the device scanning the passkey QR code is nearby."
+    },
+    {
+      "name": "phone_cable_explain",
+      "value": "Allow Bluetooth to show a QR code and verify that the other device is nearby."
+    },
+    {
+      "name": "phone_cable_denied",
+      "value": "Allow Chromium to use Bluetooth in system settings, then try again."
+    },
+    {
+      "name": "phone_cable_off",
+      "value": "Turn on Bluetooth on both devices, then try again."
+    },
+    {
+      "name": "phone_cable_failed",
+      "value": "Couldn’t start Bluetooth scanning. Check Bluetooth and permissions, then try again."
+    },
+    {
+      "name": "phone_cable_expired",
+      "value": "Scanning paused. Try again to show the QR code."
+    },
+    {
+      "name": "phone_cable_allow",
+      "value": "Allow Bluetooth"
+    },
+    {
+      "name": "phone_cable_retry",
+      "value": "Try again"
+    },
+    {
       "name": "phone_site_camera",
       "value": "%s wants to use your camera"
     },
@@ -61,6 +93,10 @@
       "value": "Share link"
     },
     {
+      "name": "phone_background_tab_opened",
+      "value": "Tab opened in background."
+    },
+    {
       "name": "phone_context_private_tab",
       "value": "Open in Incognito tab"
     },
@@ -71,6 +107,30 @@
     {
       "name": "phone_hub_empty_detail",
       "value": "Open tabs to visit different pages at the same time"
+    },
+    {
+      "name": "phone_hub_groups_empty_title",
+      "value": "You'll find your tab groups here"
+    },
+    {
+      "name": "phone_hub_groups_empty_sync",
+      "value": "Tab groups automatically save and update across all your devices"
+    },
+    {
+      "name": "phone_hub_groups_empty_local",
+      "value": "Create groups to organize your tabs."
+    },
+    {
+      "name": "phone_hub_search_empty",
+      "value": "No results found"
+    },
+    {
+      "name": "phone_fullscreen_exit",
+      "value": "Swipe in from the left or right edge to exit full screen."
+    },
+    {
+      "name": "phone_fullscreen_exit_origin",
+      "value": "%s – Swipe in from the left or right edge to exit full screen."
     },
     {
       "name": "phone_tab_closed",
@@ -87,6 +147,86 @@
     {
       "name": "phone_new_tab_closed",
       "value": "Closed New tab"
+    },
+    {
+      "name": "phone_repost_title",
+      "value": "Confirm Form Resubmission"
+    },
+    {
+      "name": "phone_repost_message",
+      "value": "The page that you're looking for used information that you entered. Returning to that page might cause any action you took to be repeated. Do you want to continue?"
+    },
+    {
+      "name": "phone_repost_continue",
+      "value": "Continue"
+    },
+    {
+      "name": "phone_repost_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "phone_passkey",
+      "value": "Passkey"
+    },
+    {
+      "name": "phone_passkey_another_device",
+      "value": "Use a passkey from another device"
+    },
+    {
+      "name": "phone_passkey_saved",
+      "value": "Passkey saved"
+    },
+    {
+      "name": "phone_passkey_saved_with_pin",
+      "value": "Passkey saved and PIN created"
+    },
+    {
+      "name": "phone_passkey_updated",
+      "value": "Passkey updated"
+    },
+    {
+      "name": "phone_passkey_deleted",
+      "value": "Passkey deleted"
+    },
+    {
+      "name": "phone_passkey_not_accepted",
+      "value": "This site no longer accepts this passkey"
+    },
+    {
+      "name": "phone_passkey_upgraded",
+      "value": "A passkey was automatically created"
+    },
+    {
+      "name": "phone_passkey_system_saved",
+      "value": "Passkey saved to HarmonyOS"
+    },
+    {
+      "name": "phone_passkey_system_permission",
+      "value": "Chromium needs permission to use system passkeys"
+    },
+    {
+      "name": "phone_passkey_system_integrity",
+      "value": "HarmonyOS couldn’t verify this site for system passkeys"
+    },
+    {
+      "name": "phone_passkey_system_timeout",
+      "value": "Passkey request timed out. Try again."
+    },
+    {
+      "name": "phone_passkey_system_full",
+      "value": "The system passkey limit has been reached"
+    },
+    {
+      "name": "phone_passkey_system_no_match",
+      "value": "No matching system passkey"
+    },
+    {
+      "name": "phone_passkey_system_exists",
+      "value": "A passkey for this account already exists"
+    },
+    {
+      "name": "phone_passkey_system_failed",
+      "value": "Couldn’t complete the system passkey request"
     }
   ]
 }

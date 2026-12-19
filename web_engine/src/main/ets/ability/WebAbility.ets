@@ -13,7 +13,7 @@ import { AbilityManager } from '../common/AbilityManager';
 import { AppLifecycleAdapter } from '../adapter/AppLifecycleAdapter';
 import { BrowserCloseResponse, CaptionButtonRect, WindowBound, WinLimits, IWebAppInfo, WindowStatus } from '../interface/CommonInterface';
 import { BusinessError, deviceInfo, settings } from '@kit.BasicServicesKit';
-import { CommandType, ConfigData, WebStatus } from '../common/Constants';
+import { CommandType, ConfigData, kTitleBarHeightVP, WebStatus } from '../common/Constants';
 import { Configuration } from '@ohos.app.ability.Configuration';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { DeviceInfoAdapter } from '../adapter/DeviceInfoAdapter';
@@ -29,6 +29,9 @@ import { kvManager, KVStoreInterface } from '../utils/KVStore';
 const TAG: string = 'WebAbility';
 
 export class WebAbility extends WebBaseAbility {
+  private captionWindow?: window.Window;
+  private topInsetPx: number = 0;
+  private appliedDecorHeightVp: number = kTitleBarHeightVP.kDefault;
   private closingBeforeStartup: boolean = false;
   private deferredWants: (() => void)[] = [];
   private wantTimer: number = -1;
@@ -56,7 +59,7 @@ export class WebAbility extends WebBaseAbility {
     if (this.closingBeforeStartup || this.deferredWants.length === 0) {
       return;
     }
-    if (!this.nativeContext.hasBrowserMainStarted() || this.nativeContext.GetLastActiveWidgetId() === 0) {
+    if (!this.canDeliverWant()) {
       this.wantTimer = setTimeout(() => this.deliverDeferredWants(), 400);
       return;
     }
@@ -214,11 +217,12 @@ export class WebAbility extends WebBaseAbility {
       try {
         data.on('windowSizeChange', (size) => {
           const prop = data.getWindowProperties();
+          const top = this.windowContentTop(data, prop.drawableRect.top);
           let windowBound: WindowBound = {
             left: prop.windowRect.left + prop.drawableRect.left,
-            top: prop.windowRect.top + prop.drawableRect.top,
+            top: prop.windowRect.top + top,
             width: size.width - prop.drawableRect.left - prop.drawableRect.left,
-            height: size.height - prop.drawableRect.left - prop.drawableRect.top,
+            height: size.height - prop.drawableRect.left - top,
           };
           this.nativeContext.OnWindowSizeChange(this.xcomponentId, windowBound);
         });
@@ -230,21 +234,12 @@ export class WebAbility extends WebBaseAbility {
         data.on("windowRectChange", (option) => {
           const prop = data.getWindowProperties();
           const rect = option.rect;
-          let statusBarHeight = 0;
-          if (this.deviceInfoAdapter?.isNormalWindowMode() &&
-            data.getWindowStatus() === window.WindowStatusType.FULL_SCREEN) {
-            statusBarHeight = data.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM).topRect.height;
-            //The current system has a timing issue where the drawableRect lags in updating during mode switching.
-            //Here, when switching to normal mode, the drawableRect is set to 0 
-            //to temporarily maintain normal performance until the issue is resolved.
-            prop.drawableRect.height = prop.drawableRect.height + prop.drawableRect.top;
-            prop.drawableRect.top = 0;
-          }
+          const top = this.windowContentTop(data, prop.drawableRect.top);
           let windowBound: window.Rect = {
             left: rect.left + prop.drawableRect.left,
-            top: rect.top + prop.drawableRect.top + statusBarHeight,
+            top: rect.top + top,
             width: rect.width - prop.drawableRect.left - prop.drawableRect.left,
-            height: rect.height - prop.drawableRect.left - prop.drawableRect.top - statusBarHeight,
+            height: rect.height - prop.drawableRect.left - top,
           };
           this.nativeContext.OnWindowRectChange(this.xcomponentId,
             windowBound,
@@ -333,6 +328,8 @@ export class WebAbility extends WebBaseAbility {
       'appId': this.appId,
       'window': windowStage.getMainWindowSync(),
       'useDarkMode': this.needDarkMode(),
+      'statusBarBackground': this.needDarkMode() ? '#202124' : '#E8EAED',
+      'statusBarHeight': 0,
       'cmdArgs': this.cmdArgs,
     };
     let storage: LocalStorage = new LocalStorage(para);
@@ -373,6 +370,11 @@ export class WebAbility extends WebBaseAbility {
         LogUtil.error(TAG, 'Failed to register window title button change callback: ' + JSON.stringify(exception));
       }
 
+      if (this.hideTitleBar && this.titleButtonVisible) {
+        this.captionWindow = window;
+        this.refreshCaptionHeight();
+      }
+
       if (deviceInfo.sdkApiVersion >= 15) {
         this.nativeContext.RegisterWindowEventFilter(window.getWindowProperties().id);
       }
@@ -398,6 +400,10 @@ export class WebAbility extends WebBaseAbility {
   }
 
   onWindowStageDestroy() {
+    this.captionWindow = undefined;
+    this.statusBarStorage = undefined;
+    this.topInsetPx = 0;
+    this.appliedDecorHeightVp = kTitleBarHeightVP.kDefault;
     this.unregisterDisplayBrightnessObserver();
     LogUtil.info(TAG, '[ohoswindow] in WebAbility onWindowStageDestroy.');    
     if (CheckEmptyUtils.isEmpty(this.xcomponentId)) {
@@ -415,18 +421,25 @@ export class WebAbility extends WebBaseAbility {
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    LogUtil.info(TAG, `[ohoswindow] in WebAbility onNewWant, want is ${JSON.stringify(want)}, param is ${JSON.stringify(launchParam)}.`);
-    if (!this.nativeContext.hasBrowserMainStarted() || this.deferredWants.length > 0) {
-      this.deferredWants.push(() => this.handleNewWant(want, launchParam));
-      if (this.wantTimer === -1) {
-        this.deliverDeferredWants();
-      }
+    LogUtil.info(TAG, '[ohoswindow] WebAbility received a launch request');
+    if (this.closingBeforeStartup) {
       return;
     }
-    this.handleNewWant(want, launchParam);
+    if (this.deferredWants.length === 0 && this.canDeliverWant()) {
+      this.handleNewWant(want, launchParam);
+      return;
+    }
+    this.deferredWants.push(() => this.handleNewWant(want, launchParam));
+    if (this.wantTimer === -1) {
+      this.deliverDeferredWants();
+    }
   }
 
-  private handleNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+  private canDeliverWant(): boolean {
+    return this.nativeContext.hasBrowserMainStarted() && this.nativeContext.GetLastActiveWidgetId() !== 0;
+  }
+
+  protected handleNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     const params = want?.parameters;    
     let uriNotNull = want["uri"] !== undefined && want["uri"] !== '';
     if (want!== undefined && want !== null) {
@@ -547,54 +560,66 @@ export class WebAbility extends WebBaseAbility {
     return true;
   }
 
+  protected usesTabletLayout(): boolean {
+    return this.deviceInfoAdapter?.isNormalWindowMode() ?? false;
+  }
+
+  private windowContentTop(win: window.Window, drawableTop: number): number {
+    // drawableRect can still reflect the previous window mode. Never add
+    // WindowKit's top avoidance to the same inset already reserved in ArkUI.
+    if (this.usesTabletLayout()) {
+      const state = win.getWindowStatus();
+      if (state === window.WindowStatusType.FULL_SCREEN || state === window.WindowStatusType.MAXIMIZE) {
+        return this.topInsetPx;
+      }
+    }
+    return drawableTop;
+  }
+
+  protected refreshStatusInset(): void {
+    const win = this.getWindow();
+    if (!win || !this.statusBarStorage) { return; }
+    try {
+      this.applyStatusInset(win, this.tabletStatusInset ?
+        win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM).topRect.height : 0);
+    } catch (err) {
+      LogUtil.error(TAG, 'Failed to refresh status bar inset: ' + JSON.stringify(err));
+    }
+  }
+
+  private applyStatusInset(win: window.Window, height: number): void {
+    const top = this.tabletStatusInset ? height : 0;
+    if (this.topInsetPx === top) { return; }
+    this.topInsetPx = top;
+    this.statusBarStorage?.setOrCreate('statusBarHeight', top);
+    this.displayAdapter?.setStatusBarHeight(top);
+    if (deviceInfo.sdkApiVersion >= 20) {
+      this.nativeContext.OnAvoidAreaChangeCallback(top);
+    }
+    if (!this.usesTabletLayout()) { return; }
+    this.displayAdapter?.availableAreaUpdateByStatusBar();
+    const prop = win.getWindowProperties();
+    const rect = prop.windowRect;
+    const offset = this.windowContentTop(win, prop.drawableRect.top);
+    const bounds: window.Rect = {
+      left: rect.left + prop.drawableRect.left,
+      top: rect.top + offset,
+      width: rect.width - 2 * prop.drawableRect.left,
+      height: rect.height - prop.drawableRect.left - offset
+    };
+    this.nativeContext.OnWindowRectChange(this.xcomponentId, bounds, 0);
+  }
+
   private onPadWindowStageCreate(windowClass: window.Window, storage: LocalStorage) {
-    // Follow the actual window status: a full-screen/maximized window keeps the
-    // system bars hidden, a floating free multi-window keeps them visible.
-    this.syncSystemBarWithWindowStatus();
-
-    let avoidArea = windowClass.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-    let statusBarHeight = avoidArea.topRect.height;
-    storage.setOrCreate('statusBarHeight', statusBarHeight);
-    this.displayAdapter?.setStatusBarHeight(statusBarHeight);
-
-    const context: Context = getContext(this);
-    this.deviceInfoAdapter?.registerDeviceModeChange(context);
-
+    this.statusBarStorage = storage;
+    this.statusBarLightIcons = this.needDarkMode();
+    this.deviceInfoAdapter?.registerDeviceModeChange(getContext(this));
     windowClass.on('avoidAreaChange', (data) => {
-      if (data.type !== window.AvoidAreaType.TYPE_SYSTEM) {
-        return;
+      if (data.type === window.AvoidAreaType.TYPE_SYSTEM && this.statusBarStorage === storage) {
+        this.applyStatusInset(windowClass, data.area.topRect.height);
       }
-
-      let statusBarHeight = data.area.topRect.height;
-      storage.setOrCreate('statusBarHeight', statusBarHeight);
-      LogUtil.info(TAG, 'Avoidarea changes,statusBarHeight:' + statusBarHeight);
-      this.displayAdapter?.setStatusBarHeight(statusBarHeight);
-      if (deviceInfo.sdkApiVersion >= 20) {
-        this.nativeContext.OnAvoidAreaChangeCallback(statusBarHeight);
-      }
-
-      if (!this.deviceInfoAdapter?.isNormalWindowMode() ||
-        windowClass.getWindowStatus() !== window.WindowStatusType.FULL_SCREEN) {
-        return;
-      }
-
-      this.displayAdapter?.availableAreaUpdateByStatusBar();
-
-      let prop = windowClass.getWindowProperties();
-      //The current system has a timing issue where the drawableRect lags in updating during mode switching.
-      //Here, when switching to normal mode, the drawableRect is set to 0 
-      //to temporarily maintain normal performance until the issue is resolved.
-      prop.drawableRect.height = prop.drawableRect.height + prop.drawableRect.top;
-      prop.drawableRect.top = 0;
-         
-      let windowBound: window.Rect = {
-        left: prop.windowRect.left + prop.drawableRect.left,
-        top: prop.windowRect.top + prop.drawableRect.top + statusBarHeight,
-        width: prop.drawableRect.width,
-        height: prop.drawableRect.height - statusBarHeight,
-      };
-      this.nativeContext.OnWindowRectChange(this.xcomponentId, windowBound, 0);
     });
+    this.syncSystemBarWithWindowStatus();
   }
 
   private openNewWindow(open_url: string, is_webapp: boolean) {
@@ -625,7 +650,33 @@ export class WebAbility extends WebBaseAbility {
     }
   }
 
+  private refreshCaptionHeight(): void {
+    const heightPx = this.abilityManager?.getCaptionHeight(this.xcomponentId);
+    if (heightPx !== undefined) {
+      this.updateCaptionHeight(heightPx);
+    }
+  }
+
+  updateCaptionHeight(heightPx: number): void {
+    const win = this.captionWindow;
+    if (!win) {
+      return;
+    }
+    try {
+      const heightVp = this.canManageSystemBar() ? kTitleBarHeightVP.kDefault :
+        Math.max(kTitleBarHeightVP.kMinimum, Math.min(kTitleBarHeightVP.kMaximum,
+          Math.round(win.getUIContext().px2vp(heightPx))));
+      if (heightVp !== this.appliedDecorHeightVp) {
+        win.setWindowDecorHeight(heightVp);
+        this.appliedDecorHeightVp = heightVp;
+      }
+    } catch (err) {
+      LogUtil.error(TAG, 'Failed to align window caption buttons: ' + JSON.stringify(err));
+    }
+  }
+
   private notifyWindowStatusChange(status: window.WindowStatusType) {
+    this.refreshCaptionHeight();
     this.nativeContext.OnWindowStatusChange(this.xcomponentId, status);
 
     if (status === window.WindowStatusType.MINIMIZE || this.deviceModeChangeEvent === undefined) {

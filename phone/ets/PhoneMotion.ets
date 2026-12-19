@@ -11,55 +11,136 @@ export class PhoneMotionFrame extends FrameCallback {
   onFrame(_time: number): void { this.start(); }
 }
 
-// Use distinct physical responses for navigation, direct manipulation and small surfaces.
-export const settleMotion = curves.responsiveSpringMotion(0.42, 0.86);
-// The velocity in an ArkUI interpolating spring is measured in target distances per second.
-export function releaseSpring(velocity: number, remaining: number): ICurve {
-  if (Math.abs(remaining) < 1) { return curves.responsiveSpringMotion(); }
-  return curves.interpolatingSpring(Math.max(-12, Math.min(12, velocity / remaining)), 1, 290, 24);
-}
+// Use the settings stack spring for every app-authored transition. Drag
+// velocity still decides the destination, not the easing of the release.
+export const settingsPageSpring = curves.interpolatingSpring(0, 1, 342, 37);
 
 export function resistedDrag(distance: number, limit: number): number {
   return Math.sign(distance) * limit * (1 - Math.exp(-Math.abs(distance) / limit));
 }
-// Fit the leading edge of a tab on the folded Mate X7 in each direction.
-const tabShrink = curves.interpolatingSpring(0, 1, 784, 56);
-const tabExpand = curves.interpolatingSpring(0, 1, 676, 52);
-export function tabTravel(entering: boolean): ICurve { return entering ? tabShrink : tabExpand; }
-const popupSpring = curves.springMotion(0.42, 0.86);
-
-// ArkUI Navigation uses this interpolating spring for stack push and pop.
-export const settingsPageSpring = curves.interpolatingSpring(0, 1, 342, 37);
-
-export function pageSpring(opening: boolean): ICurve {
-  return opening ? curves.springMotion(0.50, 0.88) : curves.springMotion(0.45, 0.92);
-}
 
 export function fadeSurface(): TransitionEffect {
-  return TransitionEffect.OPACITY.animation({ duration: 190, curve: Curve.EaseOut });
+  return TransitionEffect.OPACITY.animation({ curve: settingsPageSpring });
 }
 
 export function menuTransition(bottom: boolean): TransitionEffect {
   const nearButton = bottom ? '98%' : '2%';
   return TransitionEffect.asymmetric(
     TransitionEffect.scale({ x: 0.94, y: 0.94, centerX: '98%', centerY: nearButton })
-      .animation({ curve: popupSpring })
-      .combine(TransitionEffect.OPACITY.animation({ duration: 180, curve: Curve.EaseOut })),
+      .combine(TransitionEffect.OPACITY).animation({ curve: settingsPageSpring }),
     TransitionEffect.scale({ x: 0.985, y: 0.96, centerX: '98%', centerY: nearButton })
-      .combine(TransitionEffect.OPACITY).animation({ duration: 165, curve: Curve.EaseIn }));
+      .combine(TransitionEffect.OPACITY).animation({ curve: settingsPageSpring }));
 }
 
 export function popupTransition(x: string = '50%', y: string = '50%'): TransitionEffect {
-  return TransitionEffect.asymmetric(
-    TransitionEffect.scale({ x: 0.94, y: 0.94, centerX: x, centerY: y }).animation({ curve: popupSpring })
-      .combine(TransitionEffect.OPACITY.animation({ duration: 180, curve: Curve.EaseOut })),
-    TransitionEffect.scale({ x: 0.94, y: 0.94, centerX: x, centerY: y }).combine(TransitionEffect.OPACITY)
-      .animation({ duration: 165, curve: Curve.EaseIn }));
+  return TransitionEffect.scale({ x: 0.94, y: 0.94, centerX: x, centerY: y })
+    .combine(TransitionEffect.OPACITY).animation({ curve: settingsPageSpring });
 }
 
 export function barTransition(from: number): TransitionEffect {
-  return TransitionEffect.translate({ y: from }).animation({ curve: settleMotion })
-    .combine(TransitionEffect.OPACITY.animation({ duration: 175, curve: Curve.EaseOut }));
+  return TransitionEffect.translate({ y: from }).combine(TransitionEffect.OPACITY)
+    .animation({ curve: settingsPageSpring });
+}
+
+// Stretch only the viewport's contents. A fixed header, footer or sheet
+// handle stays outside this clip. No controller is needed for an empty state.
+@Component
+export struct PhoneEdgeStretch {
+  @BuilderParam content: () => void;
+  scroller?: Scroller;
+  @Prop fit: boolean = false;
+  @Prop refreshEnabled: boolean = false;
+  blocked: () => boolean = () => false;
+  private viewport: number = 0;
+  private lastY: number = 0;
+  private excess: number = 0;
+  @State private stretch: number = 0;
+  @State private bottomEdge: boolean = false;
+
+  private pull(y: number): void {
+    const delta = y - this.lastY;
+    this.lastY = y;
+    if (!this.viewport || this.blocked()) { this.release(); return; }
+
+    // Only accumulate travel at a real edge. List and Grid can change their
+    // extent while dragging (pagination, filtering or recycled rows).
+    const offset = this.scroller?.offset();
+    const next = this.excess + delta;
+    const atEdge = !this.scroller || (offset !== undefined &&
+      (next > 0 ? offset.yOffset <= 0 : this.scroller.isAtEnd()));
+    if (!atEdge || (next > 0 && this.refreshEnabled)) {
+      this.excess = 0;
+      this.stretch = 0;
+      return;
+    }
+
+    this.excess = Math.max(-this.viewport, Math.min(this.viewport, next));
+    const distance = Math.abs(this.excess) / this.viewport;
+    if (this.excess !== 0) { this.bottomEdge = this.excess < 0; }
+    this.stretch = 0.016 * (distance + 1 - Math.exp(-distance * Math.E / 0.33));
+  }
+
+  private release(): void {
+    this.excess = 0;
+    if (this.stretch > 0) {
+      this.getUIContext().animateTo({ curve: settingsPageSpring }, () => { this.stretch = 0; });
+    }
+  }
+
+  build() {
+    Stack() {
+      Column() { this.content() }
+        .width('100%').height(this.fit ? 'auto' : '100%')
+        .scale({ x: 1, y: 1 + this.stretch, centerY: this.bottomEdge ? '100%' : '0%' })
+    }.width('100%').height(this.fit ? 'auto' : '100%').layoutWeight(this.fit ? 0 : 1).clip(true)
+      .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.viewport = Number(size.height); })
+      .parallelGesture(PanGesture({ direction: PanDirection.Vertical })
+        .onActionStart((event: GestureEvent) => {
+          this.lastY = 0;
+          this.excess = 0;
+          this.pull(event.offsetY);
+        })
+        .onActionUpdate((event: GestureEvent) => this.pull(event.offsetY))
+        .onActionEnd(() => this.release())
+        .onActionCancel(() => this.release()))
+  }
+}
+
+@Component
+export struct PhonePageScroll {
+  @BuilderParam content: () => void;
+  scroller: Scroller = new Scroller();
+  @Prop endInset: number = 0;
+  @Prop bar: BarState = BarState.Auto;
+  didScroll?: ScrollOnScrollCallback;
+  @Prop alignment: Alignment = Alignment.Top;
+  @Prop fit: boolean = false;
+  @Prop refreshEnabled: boolean = false;
+  @Prop refreshing: boolean = false;
+  refresh: () => void = () => {};
+  blocked: () => boolean = () => false;
+
+  @Builder
+  scrollContent() {
+    Scroll(this.scroller) {
+      this.content()
+    }.width('100%').height(this.fit ? 'auto' : '100%').align(this.alignment)
+      .contentEndOffset(this.endInset).scrollBar(this.bar).edgeEffect(EdgeEffect.None)
+      .onDidScroll(this.didScroll)
+  }
+
+  build() {
+    PhoneEdgeStretch({ scroller: this.scroller, fit: this.fit, refreshEnabled: this.refreshEnabled,
+      blocked: this.blocked }) {
+      if (this.refreshEnabled) {
+        Refresh({ refreshing: this.refreshing }) {
+          this.scrollContent()
+        }.width('100%').height('100%').onRefreshing(() => this.refresh())
+      } else {
+        this.scrollContent()
+      }
+    }
+  }
 }
 
 // Animate the route's content without recreating its inputs, list or browser surface.
@@ -90,7 +171,7 @@ export struct PhonePaneMotion {
     // before animating, even if the destination list has already been built.
     ui.postFrameCallback(new PhoneMotionFrame(() => {
       if (run !== this.routeRun) { return; }
-      ui.animateTo({curve:pageSpring(!back)}, () => {
+      ui.animateTo({curve:settingsPageSpring}, () => {
         this.dragOffset = 0;
         this.alpha = 1;
       });
@@ -180,7 +261,7 @@ export struct PhoneSwipeDismiss {
       (distance >= 16 && Math.abs(speed) > 850 && dx * speed > 0));
     this.closing = close;
     const target = close ? Math.sign(dx) * (this.widthVp + 16) : 0;
-    this.getUIContext().animateTo({ curve: releaseSpring(speed, target - this.dragOffset), onFinish: () => {
+    this.getUIContext().animateTo({ curve: settingsPageSpring, onFinish: () => {
       if (close && this.closing && this.mounted) {
         this.dismiss();
         // The native close is asynchronous. A removed card must stay offscreen.
@@ -188,7 +269,7 @@ export struct PhoneSwipeDismiss {
         this.restoreTimer = setTimeout(() => {
           if (this.mounted) {
             this.closing = false;
-            this.getUIContext().animateTo({ curve: settleMotion }, () => { this.dragOffset = 0; });
+            this.getUIContext().animateTo({ curve: settingsPageSpring }, () => { this.dragOffset = 0; });
           }
         }, 900);
       }
@@ -212,7 +293,10 @@ export struct PhoneSwipeDismiss {
 export struct PhoneMessageBanner {
   @BuilderParam content: () => void;
   @Prop @Watch('resetDrag') messageKey: string = '';
+  // Zero pauses a top message. Bottom snackbars own their undo deadlines.
+  @Prop @Watch('restartTimer') timeoutMs: number = 0;
   @Prop atBottom: boolean = false;
+  @Prop horizontalOnly: boolean = false;
   dismiss: () => void = () => {};
   hold: (dragging: boolean) => void = () => {};
   @State private x: number = 0;
@@ -223,10 +307,44 @@ export struct PhoneMessageBanner {
   private axis: string = '';
   private closing: boolean = false;
   private run: number = 0;
+  private pressed: boolean = false;
+  private timer: number = -1;
+
+  aboutToAppear(): void {
+    this.restartTimer();
+  }
 
   aboutToDisappear(): void {
     ++this.run;
+    this.stopTimer();
     if (this.axis || this.closing) { this.hold(false); }
+  }
+
+  private stopTimer(): void {
+    if (this.timer !== -1) { clearTimeout(this.timer); this.timer = -1; }
+  }
+
+  private restartTimer(): void {
+    this.stopTimer();
+    if (!this.timeoutMs) { this.pressed = false; return; }
+    if (this.pressed || this.closing || this.axis) { return; }
+    const run = this.run;
+    this.timer = setTimeout(() => {
+      if (run !== this.run || !this.timeoutMs || this.pressed || this.closing) { return; }
+      this.timer = -1;
+      this.animateRelease(false, -(this.heightVp + 12), true);
+    }, this.timeoutMs);
+  }
+
+  private touchMessage(type: TouchType): void {
+    if (!this.timeoutMs || this.closing) { return; }
+    if (type === TouchType.Down) {
+      this.pressed = true;
+      this.stopTimer();
+    } else if (type === TouchType.Up || type === TouchType.Cancel) {
+      this.pressed = false;
+      this.restartTimer();
+    }
   }
 
   private resetDrag(): void {
@@ -235,16 +353,17 @@ export struct PhoneMessageBanner {
     this.closing = false;
     this.x = this.y = 0;
     this.alpha = 1;
+    this.restartTimer();
   }
 
   private follow(event: GestureEvent): void {
     if (this.closing) { return; }
     if (!this.axis) {
-      this.axis = Math.abs(event.offsetX) > Math.abs(event.offsetY) ? 'x' : 'y';
+      this.axis = this.horizontalOnly || Math.abs(event.offsetX) > Math.abs(event.offsetY) ? 'x' : 'y';
     }
     if (this.axis === 'x') {
       this.x = Math.max(-this.widthVp, Math.min(this.widthVp, event.offsetX));
-      this.alpha = 1 - Math.abs(this.x) / this.widthVp;
+      this.alpha = this.horizontalOnly ? 1 : 1 - Math.abs(this.x) / this.widthVp;
     } else {
       const outward = this.atBottom ? event.offsetY : -event.offsetY;
       this.y = Math.min(this.heightVp, Math.max(0, outward)) * (this.atBottom ? 1 : -1);
@@ -258,14 +377,20 @@ export struct PhoneMessageBanner {
     const offset = horizontal ? this.x : this.y;
     const fling = Math.abs(speed) >= 650;
     const far = Math.abs(offset) >= (horizontal ? 10 : 16);
-    const close = !cancelled && (fling ? offset * speed > 0 && (!horizontal || far) : far);
+    const close = !cancelled && (this.horizontalOnly ? Math.abs(offset) >= 16 :
+      (fling ? offset * speed > 0 && (!horizontal || far) : far));
     const extent = horizontal ? this.widthVp : this.heightVp;
     const target = close ? Math.sign(offset) * (extent + 12) : 0;
+    this.animateRelease(horizontal, target, close);
+  }
+
+  private animateRelease(horizontal: boolean, target: number, close: boolean): void {
     const run = ++this.run;
     this.closing = close;
     this.axis = '';
-    if (!close) { this.hold(false); }
-    this.getUIContext().animateTo({curve:releaseSpring(speed, target - offset), onFinish: () => {
+    this.stopTimer();
+    if (!close) { this.hold(false); this.restartTimer(); }
+    this.getUIContext().animateTo({curve:settingsPageSpring, onFinish: () => {
       if (run !== this.run) { return; }
       if (close) { this.closing = false; this.dismiss(); }
     }}, () => {
@@ -283,10 +408,11 @@ export struct PhoneMessageBanner {
         this.heightVp = Math.max(1, Number(area.height));
       })
       .translate({x:this.x, y:this.y}).opacity(this.alpha)
+      .onTouch((event: TouchEvent) => this.touchMessage(event.type))
       .accessibilityCustomActions([{name:$r('app.string.phone_dismiss_message'), onAction:() => this.dismiss()}])
-      .priorityGesture(PanGesture({fingers:1, direction:PanDirection.All, distance:6})
+      .priorityGesture(PanGesture({fingers:1, direction:this.horizontalOnly ? PanDirection.Horizontal : PanDirection.All, distance:6})
         .onActionStart(() => {
-          if (!this.closing) { ++this.run; this.axis = ''; this.hold(true); }
+          if (!this.closing) { ++this.run; this.axis = ''; this.stopTimer(); this.hold(true); }
         })
         .onActionUpdate((event: GestureEvent) => this.follow(event))
         .onActionEnd((event: GestureEvent) => {
