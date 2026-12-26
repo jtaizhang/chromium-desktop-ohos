@@ -45,6 +45,8 @@ function stop() {
 
 export class RunningLockAdapterBind {
   static bind() {
+    JsBindingUtils.bindFunction("RunningLock.Acquire", (): number => implRunningLockAdapter().acquire());
+    JsBindingUtils.bindFunction("RunningLock.Release", (id: number): void => implRunningLockAdapter().release(id));
     JsBindingUtils.bindFunction("RunningLock.Start", start);
     JsBindingUtils.bindFunction("RunningLock.Stop", stop);
   }

@@ -37,9 +37,20 @@ import { ContextAdapter } from './ContextAdapter';
 
 const TAG: string = 'RunningLock';
 
+class WindowLock {
+  readonly target: window.Window;
+  requests: number = 0;
+  updates: Promise<void> = Promise.resolve();
+
+  constructor(target: window.Window) {
+    this.target = target;
+  }
+}
+
 @injectable()
 export class RunningLockAdapter extends BaseAdapter {
   private ctxAdapter: ContextAdapter;
+  private held: Map<number, WindowLock> = new Map();
 
   constructor(@inject(ContextAdapter) ctxAdapter: ContextAdapter) {
     super();
@@ -54,6 +65,54 @@ export class RunningLockAdapter extends BaseAdapter {
   @LogMethod
   stop() {
     this.keepScreenOn(false);
+  }
+
+  acquire(): number {
+    const target = this.ctxAdapter.getActiveProxy().getWindow();
+    if (!target) {
+      return -1;
+    }
+    let id: number;
+    try {
+      id = target.getWindowProperties().id;
+    } catch (err) {
+      LogUtil.error(TAG, `Wake lock window is unavailable: ${(err as BusinessError).code}`);
+      return -1;
+    }
+    let lock = this.held.get(id);
+    if (!lock) {
+      lock = new WindowLock(target);
+      this.held.set(id, lock);
+    }
+    if (++lock.requests === 1) {
+      this.setHeld(id, lock, true);
+    }
+    return id;
+  }
+
+  release(id: number): void {
+    const lock = this.held.get(id);
+    if (lock && lock.requests > 0 && --lock.requests === 0) {
+      this.setHeld(id, lock, false);
+    }
+  }
+
+  private setHeld(id: number, lock: WindowLock, enabled: boolean): void {
+    // Preserve ordering when a new video starts while the previous one stops.
+    lock.updates = lock.updates.then(async () => {
+      if (this.held.get(id) !== lock || (lock.requests > 0) !== enabled) {
+        return;
+      }
+      try {
+        await lock.target.setWindowKeepScreenOn(enabled);
+      } catch (err) {
+        LogUtil.error(TAG, `Keep screen on (${enabled}) for window ${id}: ${(err as BusinessError).code}`);
+      } finally {
+        if (!enabled && lock.requests === 0 && this.held.get(id) === lock) {
+          this.held.delete(id);
+        }
+      }
+    });
   }
 
   private keepScreenOn(isKeepScreenOn: boolean) {
