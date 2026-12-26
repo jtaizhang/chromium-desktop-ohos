@@ -184,25 +184,26 @@ diff --git a/web_engine/src/main/ets/utils/CmdArgsHelper.ets b/web_engine/src/ma
 index 9eb6b3d..7cc1b06 100644
 --- a/web_engine/src/main/ets/utils/CmdArgsHelper.ets
 +++ b/web_engine/src/main/ets/utils/CmdArgsHelper.ets
-@@ -26,6 +26,8 @@
+@@ -26,6 +26,9 @@
   * OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
   * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   */
 +import { PHONE_COMPAT_HOSTS, phoneRelease } from './PhoneUserAgent';
 +import childProcessManager from '@ohos.app.ability.childProcessManager';
++import { bundleManager } from '@kit.AbilityKit';
  import LogUtil from "./LogUtil";
  import { deviceInfo } from '@kit.BasicServicesKit';
  import { NativeContext } from "../interface/CommonInterface";
-@@ -100,7 +102,7 @@ export class CmdArgsHelper {
+@@ -100,7 +103,7 @@
      }
    }
- 
+
 -  public static buildArgs(startUri: string, userInputArgs?: string[], appId?: string): string[] {
 +  public static buildArgs(startUri: string, userInputArgs?: string[], appId?: string, phoneUi: boolean = false): string[] {
      // 添加默认参数
      // Copy the defaults so each window gets an independent argument list.
      let vec_args = [...CmdArgsHelper.DEFAULT_ARGS];
-@@ -126,7 +128,7 @@ export class CmdArgsHelper {
+@@ -126,7 +129,7 @@
      if (googleConfig) {
        vec_args.push('--gaia-config=' + googleConfig);
      }
@@ -211,10 +212,10 @@ index 9eb6b3d..7cc1b06 100644
      if (appId !== undefined) {
        vec_args.push(appId);
      }
-@@ -167,6 +169,32 @@ export class CmdArgsHelper {
+@@ -167,6 +170,46 @@
        }
      }
- 
+
 +    if (phoneUi) {
 +      vec_args = vec_args.filter(arg => !arg.startsWith('--user-agent=') && !arg.startsWith('--js-flags='));
 +      vec_args.push('--ohos-phone-version=' + phoneRelease(deviceInfo.majorVersion, deviceInfo.seniorVersion),
@@ -239,30 +240,47 @@ index 9eb6b3d..7cc1b06 100644
 +      if (!canStartRenderer) {
 +        vec_args.push('--single-process', '--ohos-phone-renderer-fallback');
 +      }
-+      vec_args.push('--no-first-run', '--ohos-phone-ui', '--enable-dom-distiller', '--js-flags=--jitless', '--in-process-gpu');
++      vec_args.push('--no-first-run', '--ohos-phone-ui', '--enable-dom-distiller', '--in-process-gpu');
++      // chrome://version should describe the installed HAP, even for a
++      // separately signed build with a different version or SDK target.
++      try {
++        const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
++        vec_args.push('--ohos-hap-version=' + info.versionName + '/' + info.versionCode,
++          '--ohos-hap-target-api=' + info.targetVersion);
++      } catch {
++        LogUtil.warn(TAG, 'Unable to read HAP version details');
++      }
++      // Both normal and isolated verification launches discard external
++      // JS flags. Preserve the original system decision without probing again.
++      if (jsFlagsValue && jsFlagsValue.split(' ').includes('--jitless')) {
++        vec_args.push('--js-flags=--jitless');
++      }
 +    }
      return vec_args;
    }
- 
+
 diff --git a/web_engine/src/main/ets/adapter/ExternalProtocolAdapter.ets b/web_engine/src/main/ets/adapter/ExternalProtocolAdapter.ets
 --- a/web_engine/src/main/ets/adapter/ExternalProtocolAdapter.ets
 +++ b/web_engine/src/main/ets/adapter/ExternalProtocolAdapter.ets
-@@ -34,9 +34,8 @@
- import LogMethod from '../common/LogDecorator';
- import LaunchHelper from '../utils/LaunchHelper';
+@@ -34,9 +34,7 @@
+-import LogMethod from '../common/LogDecorator';
+-import LaunchHelper from '../utils/LaunchHelper';
++import { common } from '@kit.AbilityKit';
  import { ContextAdapter } from './ContextAdapter';
 -import LogUtil from '../utils/LogUtil';
 -
 -const TAG: string = 'ExternalProtocolAdapter';
-+import { externalTargetAction, externalTargetUrl } from '../utils/PhoneExternalLinks';
++import { externalTargetAction, externalTargetUrl, paymentBundle } from '../utils/PhoneExternalLinks';
 +import { showPhoneNotice } from '../utils/PhoneNotice';
  
  @injectable()
  export class ExternalProtocolAdapter extends BaseAdapter {
-@@ -49,50 +48,15 @@
+@@ -49,50 +47,21 @@
  
-   @LogMethod
+-  @LogMethod
    async openExternal(urlStr: string) {
++    const uri = externalTargetUrl(urlStr);
++    if (!uri) { return; }
 -    let cleanURL = urlStr;
 -    const hashIndex = urlStr.indexOf('#');
 -    if (hashIndex !== -1) {
@@ -307,12 +325,17 @@ diff --git a/web_engine/src/main/ets/adapter/ExternalProtocolAdapter.ets b/web_e
 -        // Failed to launch the target app, fallback to launching the app store
 -        LaunchHelper.Launch(this.ctxAdapter.getActiveContext(), jumpToStore);
 -      }
-+      uri: externalTargetUrl(urlStr),
++      uri: uri,
 +      action: externalTargetAction(urlStr)
 +    };
-+    const context = this.ctxAdapter.getActiveContext();
-+    if (!await LaunchHelper.AsyncLaunch(context, want)) {
-+      const message = context?.resourceManager.getStringByNameSync('phone_external_failed');
++    const bundle = paymentBundle(uri);
++    if (bundle) { want.bundleName = bundle; }
++    const context = this.ctxAdapter.getActiveContext() as common.UIAbilityContext;
++    if (!context) { return; }
++    try {
++      await context.startAbility(want);
++    } catch {
++      const message = context.resourceManager.getStringByNameSync('phone_external_failed');
 +      if (message) { showPhoneNotice(context, message); }
      }
    }
@@ -458,13 +481,20 @@ diff --git a/web_engine/src/main/ets/adapter/ExternalProtocolAdapter.ets b/web_e
    descriptions: Array<string>,
 --- a/web_engine/src/main/ets/adapter/PermissionManagerAdapter.ets
 +++ b/web_engine/src/main/ets/adapter/PermissionManagerAdapter.ets
-@@ -75,7 +75,7 @@
-       'ohos.permission.CAMERA',
-     ]],
-     ['pasteboard', [
--      'ohos.permission.READ_PASTEBOARD'
-+      'ohos.permission.SECURE_PASTE'
-     ]],
-     ['bluetooth', [
-       'ohos.permission.ACCESS_BLUETOOTH',
-diff --git a/web_engine/src/main/ets/adapter/DisplayAdapter.ets b/web_engine/src/main/ets/adapter/DisplayAdapter.ets
+@@ -32,3 +32,4 @@
+ import { Permissions } from '@ohos.abilityAccessCtrl';
++import { canPaste, CLIPBOARD_BLOCKED_EVENT } from '../utils/PhoneClipboard';
+ import { BusinessError } from '@ohos.base';
+ import bundleManager from '@ohos.bundle.bundleManager';
+@@ -152,5 +153,11 @@
+   @LogMethod
+   async checkPermissions(permissionType: string, callback: (granted: boolean) => void): Promise<void> {
++    if (permissionType === 'pasteboard') {
++      const allowed = canPaste(this.ctxAdapter.getContext());
++      callback(allowed);
++      if (!allowed) { this.ctxAdapter.getActiveContext()?.eventHub.emit(CLIPBOARD_BLOCKED_EVENT); }
++      return;
++    }
+     const permissions = this.needPermissions.get(permissionType) as Array<Permissions>;
+     if (!permissions) {
+       LogUtil.error(TAG, 'unsupported permission:' + permissionType);

@@ -1,13 +1,17 @@
 # Chromium for OHOS
 
-适配 HarmonyOS / OpenHarmony（arm64 / API 26）的 Chromium 158.0.8127.107 浏览器 HAP 工程，桌面版和手机版的应用版本均为 1.1.1。
+适配 HarmonyOS / OpenHarmony（arm64 / API 26）的 Chromium 158.0.8127.138 浏览器 HAP 工程，桌面版和手机版的应用版本均为 1.1.3。
 
 | 版本               | 适用设备   | 架构与界面                                                   |
 | :----------------- | :--------- | :----------------------------------------------------------- |
-| **桌面版**         | 平板、2in1 | Chromium 158.0.8127.107 桌面浏览器，支持多窗口                 |
+| **桌面版**         | 平板、2in1 | Chromium 158.0.8127.138 桌面浏览器，支持多窗口                 |
 | **手机版（预览）** | 手机       | ArkUI 原生手机界面，使用 Chromium 158 内核 |
 
-本分支同步自 [上游 9944170](https://github.com/nimmi114514/chromium-desktop-ohos/tree/9944170e67702a040359809144a7426b9e8c4415)，保留显式 HTTP(S) 新窗口请求。请配合本 fork 的内核构建，勿重复应用历史 HAP 补丁。
+本分支同步到 [上游桌面壳 a041c54](https://github.com/nimmi114514/chromium-desktop-ohos/tree/a041c54edabaf59a5d21423e9081909b29064a7b)，保留显式 HTTP(S) 新窗口请求。请配合本 fork 的 .138 内核构建，勿重复应用历史 HAP 补丁。桌面壳与原生适配层使用配套的命令编号。手机版未在本次桌面构建中验证。
+
+## 下载与安装
+
+请按[桌面版构建与安装流程](#快速构建与安装桌面版)或[手机版构建与签名指南](phone/docs/build.md)配置签名。覆盖升级需要保留包名和原签名。
 
 ## 仓库架构与前置依赖
 
@@ -50,7 +54,7 @@ build-profile.json5                    # API 26 构建配置模板
 
 ## 快速构建与安装（桌面版）
 
-> **环境要求**：Windows DevEco Studio 26（含 API 26 SDK）+ WSL2（用于编译原生内核）。首次构建请先完整执行[内核仓库构建流程](https://github.com/jtaizhang/chromium-ohos)。
+> **环境要求**：Windows DevEco Studio 26（含 API 26 SDK）+ WSL2（用于编译原生内核）。首次构建请先完整执行[内核仓库构建流程](https://github.com/jtaizhang/chromium-ohos#从两个仓库构建完整-hap)。
 
 ### 1. 克隆项目（保持同级目录）
 

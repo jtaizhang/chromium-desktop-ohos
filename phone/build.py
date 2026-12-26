@@ -70,11 +70,32 @@ def stage_shared_sources(project):
             archive.extractall(project, filter='data')
         if process.wait():
             raise RuntimeError('Cannot stage shared sources for the phone build')
-    # The per-display capabilities must match the shared native ScreenAdapter.
-    display_adapter = Path('web_engine/src/main/ets/adapter/DisplayAdapter.ets')
-    copy(ROOT / display_adapter, project / display_adapter)
+    # Keep the command IDs and status bar bridge in sync with the shared engine.
+    for path in ('adapter/DisplayAdapter.ets', 'utils/CmdArgsHelper.ets',
+                 'common/Constants.ets', 'components/StatusBarBackToTop.ets'):
+        source = Path('web_engine/src/main/ets') / path
+        copy(ROOT / source, project / source)
+    for source in (Path('chromium/src/main/ets/entryability/ContinuationAbility.ets'),
+                   Path('web_engine/src/main/ets/application/WebAbilityStage.ets')):
+        copy(ROOT / source, project / source)
+    # git archive brings the base commit's Hvigor settings, not the current ones.
+    copy(PHONE / 'hvigor-config.json5', project / 'hvigor/hvigor-config.json5')
     subprocess.run(['patch', '--batch', '--forward', '--fuzz=0', '-p1',
                     '-i', PHONE / 'native/phone-hap.patch'], cwd=project, check=True)
+
+
+def stage_domain_suffixes(port, project):
+    # Only the ICANN root labels are needed to distinguish a bare hostname
+    # from dotted prose. Use the same snapshot as the phone engine.
+    source = port / 'src/net/base/registry_controlled_domains/effective_tld_names.dat'
+    icann = source.read_text(encoding='utf-8').split('// ===BEGIN ICANN DOMAINS===', 1)[1]
+    roots = {line.strip().rsplit('.', 1)[-1].encode('idna').decode('ascii').lower()
+             for line in icann.split('// ===END ICANN DOMAINS===', 1)[0].splitlines()
+             if line.strip() and not line.startswith('//')}
+    dest = project / 'web_engine/src/main/ets/utils/PhoneDomainSuffixes.ets'
+    dest.write_text('// Generated from the Public Suffix List (MPL 2.0, https://publicsuffix.org/list/).\n'
+                    'export const domainSuffixes: string = ' + json.dumps(' ' + ' '.join(sorted(roots)) + ' ') + ';\n',
+                    encoding='utf-8')
 
 
 def prepare_signing_profile(project, supplied):
@@ -163,12 +184,16 @@ def main():
     prepare_signing_profile(project, args.build_profile)
     for name, dest in [('hvigorfile.ts', 'chromium/hvigorfile.ts'),
                        ('ets/EntryAbility.ets', 'chromium/src/main/ets/entryability/EntryAbility.ets'),
+                       ('ets/PhoneFileOpen.ets', 'chromium/src/main/ets/entryability/PhoneFileOpen.ets'),
                        ('ets/PhonePrivateTab.ets', 'chromium/src/main/ets/pages/PhonePrivateTab.ets'),
                        ('ets/PhonePrivateFill.ets', 'chromium/src/main/ets/pages/PhonePrivateFill.ets'),
                        ('ets/PhonePreference.ets', 'chromium/src/main/ets/pages/PhonePreference.ets'),
+                       ('ets/PhoneClipboard.ets', 'web_engine/src/main/ets/utils/PhoneClipboard.ets'),
                        ('ets/PhoneNotice.ets', 'web_engine/src/main/ets/utils/PhoneNotice.ets'),
                        ('ets/PhoneSnackbar.ets', 'chromium/src/main/ets/pages/PhoneSnackbar.ets'),
                        ('ets/PhoneMotion.ets', 'chromium/src/main/ets/pages/PhoneMotion.ets'),
+                       ('ets/PhoneHaptics.ets', 'chromium/src/main/ets/pages/PhoneHaptics.ets'),
+                       ('ets/PhoneImagePreview.ets', 'chromium/src/main/ets/pages/PhoneImagePreview.ets'),
                        ('ets/PhoneSiteIcon.ets', 'chromium/src/main/ets/pages/PhoneSiteIcon.ets'),
                        ('ets/PhoneUpload.ets', 'web_engine/src/main/ets/utils/PhoneUpload.ets'),
                        ('ets/PhoneUserAgent.ets', 'web_engine/src/main/ets/utils/PhoneUserAgent.ets'),
@@ -191,13 +216,19 @@ def main():
                        ('ets/PhoneThemeColors.ets', 'chromium/src/main/ets/pages/PhoneThemeColors.ets'),
                        ('ets/PhoneWallpaper.ets', 'chromium/src/main/ets/pages/PhoneWallpaper.ets'),
                        ('ets/PhoneSecurityModel.ets', 'chromium/src/main/ets/pages/PhoneSecurityModel.ets'),
+                       ('ets/PhoneSettingsSearch.ets', 'chromium/src/main/ets/pages/PhoneSettingsSearch.ets'),
                        ('ets/PhoneSync.ets', 'chromium/src/main/ets/pages/PhoneSync.ets'),
                        ('ets/PhoneVault.ets', 'chromium/src/main/ets/pages/PhoneVault.ets'),
+                       ('ets/PhoneSiteSettings.ets', 'chromium/src/main/ets/pages/PhoneSiteSettings.ets'),
+                       ('ets/PhonePdf.ets', 'chromium/src/main/ets/pages/PhonePdf.ets'),
                        ('ets/PhonePrivacy.ets', 'chromium/src/main/ets/pages/PhonePrivacy.ets'),
                        ('ets/PhoneOmnibox.ets', 'chromium/src/main/ets/pages/PhoneOmnibox.ets'),
                        ('ets/PhoneTabStrip.ets', 'chromium/src/main/ets/pages/PhoneTabStrip.ets'),
                        ('ets/PhoneBrowser.ets', 'chromium/src/main/ets/pages/PhoneBrowser.ets')]:
         copy(PHONE / name, project / dest)
+    stage_domain_suffixes(port, project)
+    # The starting window draws at intrinsic pixel size. Its density variants
+    # in phone/resources are separate from both high-resolution launcher icons.
     shutil.copytree(PHONE / 'app-resources', project / 'AppScope/resources', dirs_exist_ok=True)
     shutil.copytree(PHONE / 'resources', project / 'chromium/src/main/resources', dirs_exist_ok=True)
     pages = project / 'chromium/src/main/resources/base/profile/main_pages.json'

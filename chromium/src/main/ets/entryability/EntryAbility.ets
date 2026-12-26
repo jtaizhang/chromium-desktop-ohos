@@ -32,14 +32,26 @@ import Want from '@ohos.app.ability.Want';
 import AbilityConstant from '@ohos.app.ability.AbilityConstant';
 import { Configuration } from '@ohos.app.ability.Configuration';
 
-import { WebAbility } from 'web_engine';
+import { ContinuationAbility, setContinuationUrl } from './ContinuationAbility';
+import JsBindingUtils from 'web_engine/src/main/ets/utils/JsBindingUtils';
 
-export default class EntryAbility extends WebAbility {
+import { BrowserStartupRequest } from 'web_engine/src/main/ets/utils/BrowserStartupRequest';
+
+let bindingsRegistered = false;
+
+export default class EntryAbility extends ContinuationAbility {
+  private cancelFirstFrame?: () => void;
+
   onConfigurationUpdate(config: Configuration) {
     super.onConfigurationUpdate(config);
   }
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam) {
+    if (!bindingsRegistered) {
+      JsBindingUtils.bindFunction('AppWindow.SetContinuationUrl', setContinuationUrl);
+      JsBindingUtils.bindFunction('AppWindow.FirstPresentation', BrowserStartupRequest.revealWindow);
+      bindingsRegistered = true;
+    }
     super.onCreate(want, launchParam);
   }
 
@@ -48,14 +60,24 @@ export default class EntryAbility extends WebAbility {
   }
 
   async onDestroy(): Promise<void> {
+    this.cancelFirstFrame?.();
     await super.onDestroy();
   }
 
   onWindowStageCreate(windowStage: window.WindowStage) {
+    this.cancelFirstFrame?.();
+    this.cancelFirstFrame = BrowserStartupRequest.onFirstFrame(this.xcomponentId, () => {
+      // WindowKit also removes the starting window on timeout.
+      windowStage.removeStartingWindow().catch(() => {
+        // The window may have been dismissed by the system already.
+      });
+    });
     super.onWindowStageCreate(windowStage);
   }
 
   onWindowStageDestroy() {
+    this.cancelFirstFrame?.();
+    this.cancelFirstFrame = undefined;
     super.onWindowStageDestroy();
   }
 

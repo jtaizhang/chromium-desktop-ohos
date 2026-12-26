@@ -2,15 +2,32 @@ import { consumeVaultRequest } from '../pages/PhoneVault';
 import { Configuration } from '@ohos.app.ability.Configuration';
 import AbilityConstant from '@ohos.app.ability.AbilityConstant';
 import Want from '@ohos.app.ability.Want';
-import { WebAbility } from 'web_engine';
+import { ContinuationAbility } from './ContinuationAbility';
+import { expirePhoneFiles, openPhoneFile } from './PhoneFileOpen';
 import { CommandType, ConfigData } from 'web_engine/src/main/ets/common/Constants';
 
-export default class EntryAbility extends WebAbility {
+export default class EntryAbility extends ContinuationAbility {
+  private files: Promise<void> = Promise.resolve();
+
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     const token = want.parameters?.phoneVaultNonce;
     const request = consumeVaultRequest(this.context.cacheDir, typeof token === 'string' ? token : '');
     AppStorage.setOrCreate('phoneVaultRequest', request);
-    super.onCreate(want, launchParam);
+    // A swipe away, upgrade or memory reclamation still restores the active
+    // tab normally. After a crash keep the saved tabs dormant for this launch.
+    const exit = launchParam.lastExitReason;
+    AppStorage.setOrCreate('phoneRecoverAfterCrash', exit === AbilityConstant.LastExitReason.CPP_CRASH ||
+      exit === AbilityConstant.LastExitReason.JS_ERROR || exit === AbilityConstant.LastExitReason.APP_FREEZE);
+    // Never pass an external file URI through the shared shell's command
+    // line. Queue it just like a warm launch, after the window is ready.
+    const file = launchParam.launchReason !== AbilityConstant.LaunchReason.CONTINUATION &&
+      !!want.uri && /^\s*file:/i.test(want.uri);
+    const empty: Want = {};
+    super.onCreate(file ? empty : want, launchParam);
+    if (!request) {
+      expirePhoneFiles(this.context.getApplicationContext().tempDir);
+      if (file) { super.onNewWant(want, launchParam); }
+    }
     // Reset a mission label retained from a previous version after an upgrade.
     super.setWindowTitle('Chromium');
   }
@@ -31,8 +48,35 @@ export default class EntryAbility extends WebAbility {
     if (config.colorMode !== undefined) { AppStorage.setOrCreate('phoneEffectiveColorMode', config.colorMode); }
   }
 
+  protected openContinuation(page: string): void {
+    AppStorage.setOrCreate('phoneContinuationUrl', page);
+  }
+
+  private async receiveFile(uri: string, type: string): Promise<void> {
+    let path = '';
+    try {
+      path = await openPhoneFile(uri, type, this.context.abilityInfo.bundleName,
+        this.context.getApplicationContext().tempDir);
+    } catch {
+      // The sender can revoke the grant, including while opening the file.
+    }
+    const pending = AppStorage.get<string[]>('phoneOpenFiles') || [];
+    AppStorage.setOrCreate('phoneOpenFiles', pending.concat([path]));
+  }
+
   protected handleNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     if (AppStorage.get<string>('phoneVaultRequest')) { return; }
+    if (launchParam.launchReason === AbilityConstant.LaunchReason.CONTINUATION) {
+      super.handleNewWant(want, launchParam);
+      return;
+    }
+    if (want.uri && /^file:/i.test(want.uri)) {
+      if (want.action === 'ohos.want.action.viewData') {
+        const uri = want.uri;
+        this.files = this.files.then(() => this.receiveFile(uri, want.type || ''));
+      }
+      return;
+    }
     if (want.parameters?.phoneDownloads === true) {
       AppStorage.setOrCreate('phoneOpenDownloads', true);
       return;

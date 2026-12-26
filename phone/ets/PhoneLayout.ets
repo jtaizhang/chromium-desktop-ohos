@@ -190,15 +190,38 @@ export function internalAddressLabel(value: string): string {
   return /^chrome:\/\/[^/?#]+\/$/i.test(value) ? value.slice(0, -1) : value;
 }
 
+// Used only for the active tab's display URL. Typed destinations still go
+// through the native WebUI policy and the browser's normal navigation path.
+export function omniboxPage(value: string, incognito: boolean): boolean {
+  if (/^https?:\/\//i.test(value)) { return true; }
+  return !incognito && /^chrome:\/\/[a-z0-9-]+(?:\/|$)/i.test(value) &&
+    !/^chrome:\/\/(?:newtab|new-tab-page|new-tab-page-third-party)(?:\/|$)/i.test(value);
+}
+
+// MostVisitedTilesProcessor and DynamicSpacingRecyclerViewItemDecoration.
+// In portrait leave half of the next 80 dp tile visible after the 20 dp inset.
+export function omniboxTileGap(width: number, largeScreen: boolean, landscape: boolean): number {
+  const minimum = largeScreen ? 8 : 6;
+  const room = width - 20 - 40;
+  const count = Math.floor(room / (80 + minimum));
+  return landscape || count < 1 ? minimum : (room / count) - 80;
+}
+
 // Only rewrite destinations implemented by ArkUI. Keep other omnibox input
 // intact for Chromium, including mixed-case paths and flag fragments.
 export function nativeAddress(input: string): string {
-  const parts = /^(?:chrome|about):\/{0,2}([a-z-]+)([/?#].*)?$/i.exec(input);
+  // Android's NativePage accepts chrome-native URLs. Resolve them only in
+  // the shell, without registering a privileged scheme for website links.
+  const parts = /^(?:chrome-native:\/\/|(?:chrome|about):\/{0,2})([a-z-]+)([/?#].*)?$/i.exec(input);
   if (!parts) { return ''; }
   const host = parts[1].toLowerCase();
+  if (/^chrome-native:/i.test(input) &&
+      !/^(newtab|history|bookmarks|downloads|recent-tabs|settings)$/.test(host)) { return ''; }
   switch (host) {
     case 'new-tab-page':
+    case 'new-tab-page-third-party':
     case 'newtab': return 'about:blank#newtab';
+    case 'password-manager': return 'chrome://settings/passwords';
     case 'help': return 'chrome://settings/help';
     case 'settings': return 'chrome://settings' + (parts[2] || '/');
     case 'history':
@@ -229,7 +252,49 @@ export function settingsAddressPage(url: string): string {
     case '/cookies':
     case '/trackingprotection': return '第三方 Cookie';
     case '/content': return '网站设置';
+    case '/content/storage': return '已存储的数据';
+    case '/content/nfc': return 'site/nfc';
+    case '/content/midi': return 'site/midi';
+    case '/content/bluetoothscanning': return 'site/scanning';
+    case '/content/handtracking': return 'site/hands';
+    case '/content/autodarkwebcontent': return 'site/darkWeb';
     case '/content/all': return '所有网站';
+    case '/content/cookies': return '第三方 Cookie';
+    case '/content/sitedata': return 'site/siteData';
+    case '/content/zoomlevels': return '缩放';
+    case '/content/requestdesktopsite': return 'site/desktop';
+    case '/content/desktopsite': return 'site/desktop';
+    case '/content/javascript': return 'site/javascript';
+    case '/content/javascriptoptimizer': return 'site/optimizer';
+    case '/content/images': return 'site/images';
+    case '/content/popups': return 'site/popups';
+    case '/content/sound': return 'site/sound';
+    case '/content/location': return 'site/location';
+    case '/content/microphone': return 'site/microphone';
+    case '/content/camera': return 'site/camera';
+    case '/content/notifications': return 'site/notifications';
+    case '/content/sensors': return 'site/sensors';
+    case '/content/clipboard': return 'site/clipboard';
+    case '/content/ads': return 'site/intrusive';
+    case '/content/automaticdownloads': return 'site/automaticDownloads';
+    case '/content/backgroundsync': return 'site/backgroundSync';
+    case '/content/storageaccess': return 'site/storageAccess';
+    case '/content/usbdevices': return 'site/usb';
+    case '/content/serialports': return 'site/serial';
+    case '/content/hiddevices': return 'site/hid';
+    case '/content/bluetoothdevices': return 'site/bluetooth';
+    case '/content/fileediting': return 'site/files';
+    case '/content/protectedcontent': return 'site/protectedMedia';
+    case '/content/federatedidentityapi': return 'site/identity';
+    case '/content/antiabuse': return 'site/antiAbuse';
+    case '/content/windowmanagement': return 'site/windows';
+    case '/content/localnetwork': return 'site/localNetwork';
+    case '/content/loopbacknetwork': return 'site/loopback';
+    case '/content/vr': return 'site/vr';
+    case '/content/ar': return 'site/ar';
+    case '/content/idledetection': return 'site/motion';
+    case '/content/ondevicesitedata': return 'site/siteData';
+    case '/content/autopictureinpicture': return 'site/autoPip';
     case '/clearbrowserdata': return '删除浏览数据';
     case '/languages': return '语言';
     case '/downloads': return '下载内容';
@@ -266,8 +331,8 @@ export function homeSideInset(tablet: boolean, width: number, landscapeContentHe
   return Math.max(regular, (width - Math.max(240, landscapeContentHeight * 1.778)) / 2);
 }
 
-// The header and feed have separate width budgets. Apply the Android NTP
-// search margins once to the window, then constrain to the visible column.
+// Apply the Android search margins once to the window. All NTP modules,
+// including the two Discover lanes together, share this centered width.
 export function homeSearchWidth(tablet: boolean, width: number, sideInset: number): number {
   const column = width - 2 * sideInset;
   const wide = width >= WIDE_CONTENT_WIDTH;
@@ -294,6 +359,29 @@ export function omniboxBounds(tablet: boolean, width: number, left: number, anch
 // end margins. Overflow remains scrollable instead of compressing each tile.
 export function homeTileEdge(width: number, count: number): number {
   return Math.max(20, (width - count * 64 - Math.max(0, count - 1) * 16) / 2);
+}
+
+export interface HomeTileLayout {
+  width: number;
+  inset: number;
+  edge: number;
+  gap: number;
+  overflow: boolean;
+}
+
+// SuggestionsConfig.getTileStyle and MostVisitedTilesMediator. Portrait
+// phones hint at a fifth tile. Android allows at most 4 dp of overlap.
+// Reduce the hit boxes equally on both sides for a negative interval, so
+// adjacent ArkUI targets never overlap and their centers stay unchanged.
+export function homeTileLayout(tablet: boolean, landscape: boolean, windowWidth: number,
+  windowHeight: number, column: number, count: number): HomeTileLayout {
+  const tile = tablet || Math.min(windowWidth, windowHeight) <= 320 ? 64 : 80;
+  const edge = tablet ? homeTileEdge(column, count) : landscape ? 16 : 12;
+  const interval = tablet || landscape ? 16 : Math.max(-4, (column - edge - tile * 4.5) / 4);
+  const overlap = Math.max(0, -interval);
+  const extent = 2 * edge + count * tile + Math.max(0, count - 1) * interval;
+  return { width: tile - overlap, inset: 4 - overlap / 2, edge: edge + overlap / 2,
+    gap: Math.max(0, interval), overflow: extent > column + 0.5 };
 }
 
 // Android FeedSurfaceMediator uses the outer window width for the span count.

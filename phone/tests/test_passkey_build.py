@@ -72,7 +72,11 @@ class PhonePasskeyBuildTest(unittest.TestCase):
         module = json.loads((compat / ENTRY_MANIFEST).read_bytes())['module']
         self.assertEqual([p['name'] for p in module['requestPermissions']],
                          ['ohos.permission.KEEP_BACKGROUND_RUNNING',
-                          'ohos.permission.ACCESS_BLUETOOTH', internet['name']])
+                          'ohos.permission.VIBRATE',
+                          'ohos.permission.READ_PASTEBOARD',
+                          'ohos.permission.ACCESS_BLUETOOTH',
+                          'ohos.permission.kernel.ALLOW_WRITABLE_CODE_MEMORY',
+                          internet['name']])
         self.assertIn('dataTransfer', module['abilities'][0]['backgroundModes'])
         self.assertEqual((self.project / ENTRY_MANIFEST).read_bytes(), original)
 

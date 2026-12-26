@@ -1,13 +1,16 @@
+import { continuationPage, setContinuationUrl } from '../entryability/ContinuationAbility';
+import { phoneHaptic } from './PhoneHaptics';
 import { PhoneColors, privateTheme, restorePalette, themeSource, themeTints, ThemeTints, validWallpaperColors,
   WallpaperColors, WallpaperPalette, WallpaperRequest } from './PhoneThemeColors';
 import { sampleBackdrop, samplePhoto, wallpaperPixels } from './PhoneWallpaper';
 import { DeviceUserAuthAdapter } from 'web_engine/src/main/ets/adapter/DeviceUserAuthAdapter';
-import { PhoneSites, PhonePrivacy, PhoneRuleList, PhoneSafety } from './PhonePrivacy';
+import { PhoneRuleList, PhoneSiteCategory, PhoneZoomSites } from './PhoneSiteSettings';
+import { PhoneSites, PhonePrivacy, PhoneSafety } from './PhonePrivacy';
 import { biometricAvailable, GoogleVerification, PhoneGpmVerification } from './PhoneGpmVerification';
 import { cableAvailable } from './PhoneCable';
 import { restartForVault, validVaultRequest } from './PhoneVault';
 import { SyncIssue, passkeySyncSummary, syncIssue, syncMessageDue } from './PhoneSync';
-import { SiteData, PrivacyState, SafetyState, SiteRule, SiteSetting, privacyPages, siteLabels, siteSummary } from './PhoneSecurityModel';
+import { accessGroupKey, biometricDetail, SiteAccessGroup, SiteData, SiteZoom, desktopForHost, PrivacyState, SafetyState, SiteRule, SiteSetting, privacyPages, siteLabels, siteSummary } from './PhoneSecurityModel';
 import { picker } from '@kit.CoreFileKit';
 import { VERSION_NAME } from 'BuildProfile';
 import { pickPhoneUpload, uploadMediaTypes } from 'web_engine/src/main/ets/utils/PhoneUpload';
@@ -20,46 +23,51 @@ import inputMethod from '@ohos.inputMethod';
 import { canOfferExternalLink } from 'web_engine/src/main/ets/utils/PhoneExternalLinks';
 import notificationManager from '@ohos.notificationManager';
 import { SETTINGS_HEADER_WIDTH, STRIP_HEIGHT, WIDE_CONTENT_WIDTH, homeHeaderAlpha, homeSearchWidth, homeSideInset,
-  homeTileEdge, internalAddressLabel, nativeAddress, nativePageInset, nativeTabScene, settingsAddressPage,
+  HomeTileLayout, homeTileLayout, internalAddressLabel, nativeAddress, nativePageInset, nativeTabScene, omniboxPage, settingsAddressPage,
   SELECTION_MENU_GAP, SelectionMenuPlacement, selectionMenuPlacement, showStrip, splitSettings, sameTabBounds,
   TabBounds, tabColumns, tabletDisplay, TabPageBounds, tabPageBounds, tabTargetVisible,
   TabletToolbar, tabletToolbar, tabletLocation, twoColumnFeed } from './PhoneLayout';
+import { CLIPBOARD_BLOCKED_EVENT, requestClipboardRead, ClipboardSuggestion } from 'web_engine/src/main/ets/utils/PhoneClipboard';
 import { PhoneOmnibox, SearchSuggestion, FrequentSite } from './PhoneOmnibox';
 import { PhoneTab, PhoneTabStrip } from './PhoneTabStrip';
 import { display, ExpandedMenuOptions, SelectionMenu, window } from '@kit.ArkUI';
-import { PhonePageScroll, PhoneEdgeStretch, PhoneMotionFrame, PhoneMessageBanner, PhonePaneMotion, PhoneSheetPages, PhoneSwipeDismiss, barTransition, fadeSurface, menuTransition, popupTransition, resistedDrag, settingsPageSpring } from './PhoneMotion';
+import { PhoneForegroundTab, PhonePageScroll, PhoneHomeCard, PhoneEdgeStretch, PhoneMotionFrame, PhoneMessageBanner, PhonePaneMotion, PhoneSheetPages, PhoneSwipeDismiss, barTransition, fadeSurface, menuTransition, popupTransition, resistedDrag, settingsPageSpring, settingsSearchTransition } from './PhoneMotion';
 import { image } from '@kit.ImageKit';
 import { systemShare } from '@kit.ShareKit';
 import defaultAppMgr from '@ohos.bundle.defaultAppManager';
 import { autoFillManager, common } from '@kit.AbilityKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { i18n, resourceManager } from '@kit.LocalizationKit';
 import { webview } from '@kit.ArkWeb';
 import { PhoneSnackbar, PhoneSnackbarItem, SnackbarSource } from './PhoneSnackbar';
 import { PHONE_NOTICE_EVENT } from 'web_engine/src/main/ets/utils/PhoneNotice';
 import { PhoneTabPreviews, SavedTabPreview } from './PhoneTabPreviews';
 import { PhoneDownloadTask } from './PhoneDownloadTask';
+import { PhonePdf } from './PhonePdf';
 import { PhoneDownloadFeedback, PhoneDownloads } from './PhoneDownloads';
 import { PrivateFillChannel, PrivateForm, PRIVATE_LOGIN_SCRIPT } from './PhonePrivateFill';
 import { PhonePrivateTab, PRIVATE_START, privateDestination, privateSearchDestination } from './PhonePrivateTab';
 import { HomeTheme, Palette, PALETTES, PhoneCustomization, ThemePane, ThemeTile, themeParent } from './PhoneCustomization';
 import { PhoneSiteIcon, SiteIcons } from './PhoneSiteIcon';
-import { DoodleReply, PhoneDoodle } from './PhoneDoodle';
+import { DoodleReply, LogoProgress, PhoneDoodle } from './PhoneDoodle';
 import { HomeProvider, HomeSearchRequest, ImageSourceKind, PhoneVoiceSearch, allowVoiceSearch,
   pickSearchImage, prepareSearchImage } from './PhoneHomeSearch';
 import { ClearPreview, PhoneDeletion } from './PhoneDeletion';
 import { PhoneRecentTabs } from './PhoneRecentTabs';
 import { DiscoverCard, PhoneDiscover } from './PhoneDiscover';
-import { PhoneActionButton, PreferenceRadio, PreferenceSwitch, PreferenceRow, PreferenceValue } from './PhonePreference';
+import { advancedSettings, basicSettings, toolbarActions, searchSettings, SettingsGroup } from './PhoneSettingsSearch';
+import { PreferenceGroup, PreferenceHeading, PhoneSettingsResults, AddressBarPreview, PhoneActionButton, PreferenceRadio, PreferenceSwitch, PreferenceRow, PreferenceValue } from './PhonePreference';
 import { PhoneHelp } from './PhoneHelp';
-import { PhoneSiteDialog, SiteDialogModel, SiteDialogAnswer, PhoneMenuAction, PhoneFieldBounds, PhoneAutofillRow, PhoneDeviceList } from './PhoneSiteDialog';
+import { PhoneSiteDialog, SiteDialogModel, SiteDialogAnswer, PhoneMenuAction, PhoneFieldBounds, PhoneAutofillRow, PhoneDeviceList, SheetViewport } from './PhoneSiteDialog';
+import { PhoneImagePreview, PhoneImagePreviewInfo, phoneImageContext, PHONE_IMAGE_PREVIEW_COMMAND } from './PhoneImagePreview';
 import { PhoneNotificationDialog, PhoneSigninAccount, PhoneSigninPage, PhoneSigninSheet } from './PhoneSignin';
 import { PhoneHistoryPage, HistoryNotice } from './PhoneHistory';
 import { PhoneLibrary, LibraryReply, LibraryRow, nextLibraryRequest } from './PhoneLibrary';
 import { WebWindow, WebNodeHandleWindow } from 'web_engine';
 import { BrowserStartupState } from 'web_engine/src/main/ets/utils/BrowserStartupRequest';
 import { BrowserStartupNotice } from 'web_engine/src/main/ets/components/BrowserStartupNotice';
+import { scrollWebToTop, StatusBarBackToTop } from 'web_engine/src/main/ets/components/StatusBarBackToTop';
 import { CommandType, ConfigData, ContextType } from 'web_engine/src/main/ets/common/Constants';
 import JsBindingUtils from 'web_engine/src/main/ets/utils/JsBindingUtils';
 import { NativeContext, WindowBound } from 'web_engine/src/main/ets/interface/CommonInterface';
@@ -104,14 +112,11 @@ interface PhoneLanguage {
   nativeName: string;
   editable: boolean;
 }
-const toolbarActions: string[] = ['打开新的标签页','分享此页','添加到书签','翻译'];
+const privacyModeTimeoutMs = 2500;
 const selectionButtonHeight = 28;
 const selectionMenuPadding = 6;
-const basicSettings: string[] = ['搜索引擎', '地址栏', '隐私与安全', '安全检查', '默认浏览器', '自动填充和密码'];
-const advancedSettings: string[] = ['标签页和标签页分组', '首页', '通知', '外观', '无障碍', '网站设置', '语言', '下载内容', '关于 Chromium'];
-const settingsIndex: string[] = ['账号', 'Google 服务'].concat(basicSettings, advancedSettings,
-  ['主题', '工具栏中的快捷方式', '所有网站', '添加语言', 'Google 密码管理工具', '通行密钥', '删除浏览数据', '支付方式', '联系信息', '法律信息'],
-  privacyPages.filter((page:string) => !basicSettings.includes(page) && page !== '已移除的权限'));
+
+interface SettingsTarget { title: string }
 
 interface SyncResolution {
   biometricUpgrade?: boolean;
@@ -218,6 +223,19 @@ interface PrivatePasswordReply {
   password?: string;
 }
 
+interface SiteQuery {
+  rulesFor?: string;
+  siteRequest?: number;
+  clearHost?: string;
+  category?: string;
+  remove?: string;
+  secondary?: string;
+  ruleValue?: number;
+  precise?: boolean;
+  resetHost?: string;
+  resetZoom?: string;
+}
+
 interface BrowserState extends PhoneSiteDetails {
   privatePasswords?: PrivatePasswordReply;
   pendingClosedTabs?: ClosedHubTab[];
@@ -226,6 +244,7 @@ interface BrowserState extends PhoneSiteDetails {
   backgroundTabFrom?: number;
   signinWebTab?: number;
   navigationTab?: number;
+  pdfPreview?: string;
   fullscreenTab?: number;
   pageFullscreen?: boolean;
   fullscreenOrigin?: string;
@@ -234,10 +253,14 @@ interface BrowserState extends PhoneSiteDetails {
   restorePreviewKey?: string;
   previewReady?: boolean;
   webDocument?: boolean;
+  continuableDocument?: boolean;
   loadProgress?: number;
   leavePhoneWindow?: boolean;
+  hapticTab?: number;
+  hapticTick?: boolean;
   pullTab?: number;
   pullDistance?: number;
+  pullReload?: boolean;
   downloadOperationError?: string;
   downloadCount?: number;
   downloadReceived?: number;
@@ -258,6 +281,9 @@ interface BrowserState extends PhoneSiteDetails {
   privateProfile?: boolean;
   readerUnavailable?: boolean;
   addressUnavailable?: boolean;
+  desktopPageUnavailable?: boolean;
+  phonePage?: string;
+  phonePageTab?: number;
   translationTab?: number;
   translationDocument?: string;
   translationPhase?: string;
@@ -274,9 +300,11 @@ interface BrowserState extends PhoneSiteDetails {
   siteDialog?: SiteDialogModel;
   siteDialogClosed?: number;
   siteDialogUpdate?: number;
+  imagePreviewData?: string;
   devices?: PhoneDeviceList;
   httpAuthUser?: string;
   shareUrl?: string;
+  netLogFormat?: string;
   shareTitle?: string;
   shareTab?: number;
   themeCollections?: ThemeTile[];
@@ -316,10 +344,10 @@ interface BrowserState extends PhoneSiteDetails {
   safety?: SafetyState;
   rulesFor?: string;
   siteRules?: SiteRule[];
+  siteZooms?: SiteZoom[];
   siteRequest?: number;
   siteData?: SiteData[];
   siteAdded?: boolean;
-  rulesTruncated?: boolean;
   googleVerification?: GoogleVerification;
   googleUvState?: string;
   passkeyProvider?: string;
@@ -501,7 +529,7 @@ struct PhoneNativeSelection {
         })
     }.width('100%').height(selectionAnchorHeight).clip(true)
       .scrollable(ScrollDirection.Vertical).initialOffset({yOffset: selectionAnchorLineHeight / 2})
-      .scrollBar(BarState.Off).enableScrollInteraction(false)
+      .scrollBar(BarState.Off).enableScrollInteraction(false).backToTop(false)
       .focusable(false).hitTestBehavior(HitTestMode.BLOCK_DESCENDANTS).accessibilityLevel('no-hide-descendants')
   }
 }
@@ -527,10 +555,14 @@ struct PhoneBrowser {
   private paletteTimer: number = -1;
   private paletteRetries: number = 0;
   @State private mountingEngine: boolean = false;
+  @State private launchVisible: boolean = true;
   @State private awaitingRestore: boolean = true;
   private earlyNavigation: string = '';
   private earlyCommand: string = '';
   private pendingHomeAction?: () => void;
+  private pendingFilePath: string = '';
+  private fileSourceTab: number = -1;
+  private externalFileTab: number = -1;
   private backdropRequest: number = 0;
   private passiveRefresh: boolean = false;
   private refreshRetryAfter: number = 0;
@@ -541,7 +573,8 @@ struct PhoneBrowser {
   @State pageBookmarkId: string = '';
   private bookmarkRequest: number = 0;
   private bookmarkPage: string = '';
-  @State regularWebDocument: boolean = false;
+  @State @Watch('updateContinuation') regularWebDocument: boolean = false;
+  @State @Watch('updateContinuation') pdfPreview: string = '';
   @State topInset: number = 0;
   @State bottomInset: number = 0;
   @State largeScreen: boolean = false;
@@ -549,13 +582,32 @@ struct PhoneBrowser {
   @State windowWidth: number = 0;
   @State windowHeight: number = 0;
   private ntpScroller: Scroller = new Scroller();
+  private shortcutScroller: Scroller = new Scroller();
+  @State private homePullTab: number = -1;
+  @State private homePullRequest: number = 0;
+  @State private homePullLogo: number = 0;
+  private homePullTimer: number = -1;
   @State private ntpScrollY: number = 0;
   @State @Watch('syncBarColors') pageColor: number = -1;
   @State back: boolean = false;
   @State pullDistance: number = 0;
+  @State private webRefreshing: boolean = false;
+  private webRefreshTimer: number = -1;
+  private webRefreshSettled: boolean = false;
   @State privateRefreshId: number = -1;
   @State toolbarDragX: number = 0;
   @State toolbarDragY: number = 0;
+  @State private toolbarSwipePreview?: TabPreview = undefined;
+  @State private toolbarSwipeFrame: TabBounds = { x: 0, y: 0, width: 1, height: 1 };
+  @State private toolbarSwipeOpacity: number = 1;
+  @State private toolbarSwipeX: number = 0;
+  private toolbarSwipeTarget: number = -1;
+  private toolbarSwipeSide: number = 1;
+  private toolbarSwipeSettling: boolean = false;
+  private toolbarSwipeRevealStarted: boolean = false;
+  private toolbarSwipeRun: number = 0;
+  private toolbarSwipeRevealTimer: number = -1;
+  private toolbarOutgoingCapture: number = -1;
   private toolbarAxis: string = '';
   private toolbarStartTab: number = -1;
   private toolbarStartPrivate: boolean = false;
@@ -600,6 +652,8 @@ struct PhoneBrowser {
   @State safety: SafetyState = {};
   @State safetyReady: boolean = false;
   @State siteRules: SiteRule[] = [];
+  @State accessGroup: SiteAccessGroup = {key:'',name:'',summary:'',count:0};
+  @State siteZooms: SiteZoom[] = [];
   @State guideStep: number = 0;
   @State siteData: SiteData[] = [];
   @State readingSites: boolean = false;
@@ -607,7 +661,6 @@ struct PhoneBrowser {
   private siteRequest: number = 0;
   @State rulesFor: string = '';
   @State siteAdded: number = 0;
-  @State rulesTruncated: boolean = false;
   @StorageLink('phonePrivateLock') privateLock: boolean = false;
   @State screenLockAvailable: boolean = false;
   @State privateLocked: boolean = false;
@@ -633,6 +686,7 @@ struct PhoneBrowser {
   @State homeInvalid: boolean = false;
   @State private addressLeft: number = 0;
   @State private addressWidth: number = 0;
+  @State private addressMenuVisible: boolean = false;
   private fromHomeSearch: boolean = false;
   private languageScroller: Scroller = new Scroller();
   private translationScroller: Scroller = new Scroller();
@@ -674,11 +728,25 @@ struct PhoneBrowser {
   private privatePasswordMenu?: WebContextMenuResult;
   private privatePasswordUrl: string = '';
   private privatePasswordTimer: number = -1;
+  @State private quietPermission: SiteDialogModel | undefined = undefined;
   @State private passwordNotice: SiteDialogModel | undefined = undefined;
   @State private fillingBar: SiteDialogModel | undefined = undefined;
   @State selectionMenu: SiteDialogModel | undefined = undefined;
   @State private selectionExpanded: boolean = false;
   @State private privateMore: SiteDialogModel | undefined = undefined;
+  @State private imagePreview?: PhoneImagePreviewInfo = undefined;
+  @State private imagePreviewOpen: boolean = false;
+  @State private imageFlightOpen: boolean = false;
+  @State private imageFlightImage?: image.PixelMap = undefined;
+  @State private imageFlightBounds: TabBounds = { x: 0, y: 0, width: 1, height: 1 };
+  @State private imageFlightCorner: number = 28;
+  @State private imageFlightOpacity: number = 1;
+  private imageFlightExpanded: boolean = false;
+  private imageFlightFading: boolean = false;
+  private imageFlightRun: number = 0;
+  private imageFlightFallback: number = -1;
+  private imageFlightUrl: string = '';
+  private imageFlightFrom: number = -1;
   private privateSelectionText: string = '';
   private privateSelectionX: number = 0;
   private privateSelectionY: number = 0;
@@ -720,7 +788,7 @@ struct PhoneBrowser {
   private stripMenuPrivate: boolean = false;
   @State @Watch('syncBarColors') showStartPage: boolean = false;
   @State loadProgress: number = -1;
-  @State @Watch('syncBarColors') privateMode: boolean = false;
+  @State @Watch('onPrivateModeChanged') privateMode: boolean = false;
   @State pageFullscreen: boolean = false;
   private privateFullscreenHandler?: FullScreenExitHandler;
   private privateFullscreenTab: number = -1;
@@ -749,6 +817,9 @@ struct PhoneBrowser {
   @State defaultBrowser: boolean = false;
   @State doodle: PhoneDoodle = {};
   @State private doodleRequest: number = 0;
+  private doodleTimer: number = -1;
+  @State private showingLogoProgress: boolean = false;
+  private logoProgress: LogoProgress = new LogoProgress((visible: boolean) => { this.showingLogoProgress = visible; });
   private doodleTab: number = -1;
   private doodleValidUntil: number = 0;
   @State private homeProvider: HomeProvider = { google: false, hasLogo: false, images: false, site: '' };
@@ -764,6 +835,8 @@ struct PhoneBrowser {
   @State downloadDetail: string = '';
   private transferTask?: PhoneDownloadTask;
   private pageActionExpiry: number = -1;
+  @StorageLink('phoneContinuationUrl') @Watch('receiveContinuation') continuationUrl: string = '';
+  @StorageLink('phoneOpenFiles') @Watch('receiveFiles') openFiles: string[] = [];
   @StorageLink('phoneOpenDownloads') @Watch('openDownloadNotification') openDownloadsRequested: boolean = false;
   @State downloadId: string = '';
   @State bookmarkSheet: boolean = false;
@@ -776,7 +849,7 @@ struct PhoneBrowser {
   @State pageRules: SiteSetting[] = [];
   @State recent: LibraryRow[] = [];
   @State recentPending: boolean = false;
-  @State @Watch('syncBarColors') hubPrivate: boolean = false;
+  @State @Watch('onPrivateModeChanged') hubPrivate: boolean = false;
   @State regularTabs: PhoneTab[] = [];
   // Keep visited native tab views (folder stack, search and scroll offset)
   // mounted in their model. Restoring a session must not query inactive tabs.
@@ -789,6 +862,7 @@ struct PhoneBrowser {
   };
   private keepHubOnUndo: boolean = false;
   @State privateIds: number[] = [];
+  private privateDesktopHosts: Map<string, boolean> = new Map();
   private privatePages: Map<number, PhonePrivateTab> = new Map();
   private mountedPrivatePages: Set<number> = new Set();
   @State endingPrivateSession: boolean = false;
@@ -796,6 +870,8 @@ struct PhoneBrowser {
   private nextPrivateId: number = 1;
   private activePrivate: number = -1;
   private regularState?: BrowserState;
+  private continuationTarget: number = -1;
+  private continuationTimer: number = -1;
   private cableAnnounced: boolean = false;
   private requestedRegular: boolean = false;
   private searchTemplate: string = '';
@@ -818,7 +894,8 @@ struct PhoneBrowser {
   @State private discoverStatus: string = '';
   private discoverTab: number = -1;
   private discoverTimer: number = -1;
-  @State private discoverNext: number = 0;
+  private discoverNext: number = 0;
+  private discoverRetries: number = 0;
   private homeRevision: number = 0;
   @StorageLink('phoneNtpColor') @Watch('syncBarColors') colorName: string = '';
   @StorageLink('phoneNtpNextColor') nextColor: number = 0;
@@ -849,6 +926,8 @@ struct PhoneBrowser {
   private hubImageUrl: string = '';
   @State hubBounds: TabBounds = { x: 0, y: 0, width: 1, height: 1 };
   @State flightPage: TabPageBounds = { x: 0, y: 0, width: 1, height: 1, bottomControls: 0 };
+  @State private openingTab?: TabPageBounds = undefined;
+  private openingSource: number = -1;
   @State hubFlying: boolean = false;
   @State hubOpacity: number = 1;
   @State hubCornerFraction: number = 0;
@@ -894,14 +973,18 @@ struct PhoneBrowser {
       this.mountingEngine = true;
       return;
     }
+    this.updateWindowPrivacy();
     this.getUIContext().getHostContext()?.eventHub.on(PHONE_NOTICE_EVENT, this.showNotice);
+    this.getUIContext().getHostContext()?.eventHub.on(CLIPBOARD_BLOCKED_EVENT, this.clipboardBlocked);
     const context = this.getUIContext().getHostContext();
     if (context) {
       this.previewCache = new PhoneTabPreviews(context.cacheDir, (key: string, preview?: SavedTabPreview) => {
         if (preview) {
           this.savedPreviews.set(key, preview);
-          const tab = this.regularTabs.find((t: PhoneTab) => t.previewKey === key);
-          if (tab) { this.previews.delete(tab.id); }
+          if (this.previews.size) {
+            const tab = this.regularTabs.find((t: PhoneTab) => t.previewKey === key);
+            if (tab) { this.previews.delete(tab.id); }
+          }
         }
         else { this.savedPreviews.delete(key); }
       });
@@ -978,7 +1061,11 @@ struct PhoneBrowser {
       if (state.siteDialogUpdate !== undefined) {
         const entry = this.siteDialogQueue.find((item: SiteDialogModel) =>
           item.id === state.siteDialogUpdate && item.tab === this.activeId);
-        if (entry?.kind === 'httpAuth' && state.httpAuthUser !== undefined) {
+        if (entry?.kind === 'pageContext' && entry.imageUrl && state.imagePreviewData &&
+            this.pageVisible && !this.privateMode && !this.tabSheet && !this.library) {
+          entry.imagePreviewData = 'data:image/jpeg;base64,' + state.imagePreviewData;
+          entry.updateImagePreview?.(entry.imagePreviewData);
+        } else if (entry?.kind === 'httpAuth' && state.httpAuthUser !== undefined) {
           entry.savedUser = state.httpAuthUser;
           entry.updateSavedUser?.(state.httpAuthUser);
         } else if (entry?.kind === 'devices' && state.devices) {
@@ -1016,11 +1103,7 @@ struct PhoneBrowser {
       if (state.backgroundTabFrom !== undefined) {
         if (this.pageVisible && !this.privateMode && !this.tabSheet && !this.library &&
             state.backgroundTabFrom === this.activeId) {
-          this.getUIContext().getPromptAction().showToast({
-            message: $r('app.string.phone_background_tab_opened'),
-            duration: 2000,
-            bottom: this.toolbarAtBottom() ? 56 + 16 : 64
-          });
+          this.showBackgroundTabToast();
         }
         return;
       }
@@ -1029,6 +1112,10 @@ struct PhoneBrowser {
           this.switchMode(true);
           this.privateCommand('open', state.privateLink);
         }
+        return;
+      }
+      if (state.netLogFormat !== undefined) {
+        if (state.shareTab === this.activeId) { this.shareNetLog(state.shareTab, state.netLogFormat); }
         return;
       }
       if (state.shareUrl !== undefined) {
@@ -1079,8 +1166,30 @@ struct PhoneBrowser {
         this.showPageAction('文件已下载完毕', '打开', '(' + size + ') ' + (state.downloadHost || ''), state.downloadId);
         return;
       }
+      if (state.hapticTab !== undefined) {
+        if (this.pageVisible && !this.privateMode && this.activeId === state.hapticTab &&
+            !this.tabSheet && !this.editing && !this.library && !this.showStartPage && !this.nativeScene()) {
+          if (state.hapticTick) {
+            phoneHaptic('light');
+          } else {
+            // The gesture ACK and the hit-tested context menu travel on
+            // separate channels. Resolve both at the next frame, once.
+            const tab = state.hapticTab;
+            this.getUIContext().postFrameCallback(new PhoneMotionFrame(() => {
+              if (!this.pageVisible || this.privateMode || this.activeId !== tab || this.tabSheet ||
+                  this.editing || this.library || this.showStartPage || this.nativeScene()) { return; }
+              const menu = this.siteDialogQueue.some((item: SiteDialogModel) =>
+                item.tab === tab && item.kind === 'pageContext');
+              phoneHaptic(menu ? 'medium' : 'light');
+            }));
+          }
+        }
+        return;
+      }
       if (state.pullTab !== undefined) {
-        if (!this.privateMode && this.activeId === state.pullTab) { this.pullDistance = state.pullDistance || 0; }
+        if (this.pageVisible && !this.privateMode && this.activeId === state.pullTab && !this.pageFullscreen) {
+          this.updateWebPull(state.pullDistance || 0, !!state.pullReload);
+        }
         return;
       }
       if (state.fullscreenTab !== undefined) {
@@ -1099,6 +1208,13 @@ struct PhoneBrowser {
         // Do not replay an expired preview when returning from private mode.
         const regular = this.regularState;
         if (regular && regular.tabs[regular.active]?.id === state.navigationTab) {
+          // Progress messages lack an address. They can invalidate the offer,
+          // but only a full tab snapshot can establish a new committed URL.
+          if (regular.continuableDocument && !state.continuableDocument) {
+            regular.continuableDocument = false;
+            this.updateContinuation();
+          }
+          regular.desktopSite = state.desktopSite;
           regular.restorePreviewKey = state.restorePreviewKey;
           regular.startupContentReady = state.startupContentReady;
         }
@@ -1169,6 +1285,16 @@ struct PhoneBrowser {
         }
         return;
       }
+      if (state.phonePage) {
+        if (!this.privateMode && state.phonePageTab === this.activeId && nativeAddress(state.phonePage)) {
+          this.openBrowserLink(state.phonePage);
+        }
+        return;
+      }
+      if (state.desktopPageUnavailable) {
+        this.showNotice('手机版暂不支持此页面');
+        return;
+      }
       if (state.addressUnavailable) {
         this.showNotice('无法打开此地址');
         return;
@@ -1182,7 +1308,7 @@ struct PhoneBrowser {
         return;
       }
       if (state.phraseAccepted !== undefined) {
-        if (this.settingsPane === '加密') {
+        if (this.currentSettingsPage() === '加密') {
           this.clearPhrase();
           if (!state.phraseAccepted) { this.phraseError = '未能应用密码短语，请检查后重试。'; }
         }
@@ -1212,7 +1338,7 @@ struct PhoneBrowser {
           this.knownKey = this.account.accounts?.[0]?.key || '';
         }
         this.updateSignin();
-        if (!this.account.email && ['账号', '个性化 Google 服务', '加密'].includes(this.settingsPane)) {
+        if (!this.account.email && ['账号', '个性化 Google 服务', '加密'].includes(this.currentSettingsPage())) {
           this.settingsNav.clear(false);
         }
         return;
@@ -1244,9 +1370,12 @@ struct PhoneBrowser {
           if (this.siteSheet) { this.siteOrigin = state.siteOrigin; this.pageRules = state.siteSettings; }
         } else {
           this.siteSettings = state.siteSettings;
+          if (state.siteZooms) { this.siteZooms = state.siteZooms; }
           if (state.rulesFor && state.rulesFor === this.rulesFor) {
             this.siteRules = state.siteRules || [];
-            this.rulesTruncated = !!state.rulesTruncated;
+            if (this.currentSettingsPage() === '网站访问权限' && !this.groupRules().length) {
+              this.settingsNav.pop();
+            }
             if (state.siteAdded !== undefined) {
               this.siteAdded = (Math.abs(this.siteAdded) + 1) * (state.siteAdded ? 1 : -1);
             }
@@ -1381,26 +1510,36 @@ struct PhoneBrowser {
       }
       if (!state.tabs) { return; }
       if (state.privateProfile) { return; }
-      // The first state poll can precede native Browser registration. Only
-      // advertise the scanner after this widget has replied.
+      // A poll can precede Browser registration. The first regular reply
+      // confirms the widget exists. Start the session read before other queries.
+      this.stopTimer();
+      if (!this.requestedRegular) {
+        this.requestedRegular = true;
+        if (!state.regularModelReady) {
+          this.send('resumeRegular', AppStorage.get<boolean>('phoneRecoverAfterCrash') ? 'recover' : '-1');
+        }
+      }
       if (!this.cableAnnounced) {
         this.cableAnnounced = true;
         this.send('phoneCable', cableAvailable() ? 'available' : 'unavailable');
       }
-      this.stopTimer();
       if (state.tabs.length && !this.regularTabs.length) {
         if (this.surfaceBounds) { this.resizeWebSurface(this.surfaceBounds); }
         const oldTheme = AppStorage.get<string>('phoneUiTheme');
         this.send('themeInitColorScheme', oldTheme === '深色' ? 'dark' : oldTheme === '浅色' ? 'light' : '');
-        this.send('engines'); this.send('account');
+        this.send('engines'); this.send('account'); this.send('siteSettings');
       }
-      for (const old of this.regularTabs) {
-        if (!state.tabs.some((t: PhoneTab) => t.id === old.id && t.url === old.url)) {
-          this.previews.delete(old.id);
-          if (this.homePreviews.some((p: HomeTabPreview) => p.id === old.id)) {
-            this.homePreviews = this.homePreviews.filter((p: HomeTabPreview) => p.id !== old.id);
+      if (this.previews.size || this.homePreviews.length || this.dismissedTranslations.size) {
+        const liveUrls = new Map<number, string>();
+        state.tabs.forEach((tab: PhoneTab) => { liveUrls.set(tab.id, tab.url); });
+        for (const old of this.regularTabs) {
+          if (liveUrls.get(old.id) !== old.url) {
+            this.previews.delete(old.id);
+            if (this.homePreviews.some((p: HomeTabPreview) => p.id === old.id)) {
+              this.homePreviews = this.homePreviews.filter((p: HomeTabPreview) => p.id !== old.id);
+            }
+            this.dismissedTranslations.delete(old.id);
           }
-          this.dismissedTranslations.delete(old.id);
         }
       }
       this.regularState = state;
@@ -1427,13 +1566,16 @@ struct PhoneBrowser {
       }
       this.flushHomeAction();
       this.openDownloadNotification();
-      if (!this.requestedRegular && !state.regularModelReady) {
-        this.requestedRegular = true;
-        this.send('resumeRegular', '-1');
-      }
+      this.receiveContinuation();
+      this.receiveFiles();
     });
     // Paint the ArkUI home or welcome screen before attaching the native browser surface.
     this.getUIContext().postFrameCallback(new PhoneMotionFrame(() => {
+      // Hand off the system starting window to the first rendered page.
+      // Engine startup and input never wait for the exit transition.
+      this.getUIContext().animateTo({ duration: 160, curve: Curve.EaseOut }, () => {
+        this.launchVisible = false;
+      });
       this.mountingEngine = true;
       this.requestInitialState();
     }));
@@ -1441,6 +1583,7 @@ struct PhoneBrowser {
 
   private presentRegular(state: BrowserState): void {
     this.desktopSite = !!state.desktopSite;
+    this.pdfPreview = state.emptyOverview ? '' : state.pdfPreview || '';
     if (state.emptyOverview) {
       this.setPageFullscreen(false);
       this.updateRestorePreview('');
@@ -1469,6 +1612,7 @@ struct PhoneBrowser {
     }
     const tab = state.tabs[state.active];
     if (!tab) {
+      this.updateContinuation();
       return;
     }
     if (this.emptyRegularHub) {
@@ -1477,6 +1621,8 @@ struct PhoneBrowser {
       this.keepHubOnUndo = false;
     }
     const activated = this.activeId !== tab.id || this.currentUrl !== tab.url;
+    this.trackExternalFile(tab.id, tab.url);
+    if (activated) { this.clipboardNoticeShown = false; }
     this.tabs = state.tabs;
     if (this.groupId && !this.hubTabs().some((t: PhoneTab) => t.group === this.groupId)) { this.groupId = ''; }
     if (this.activeId !== tab.id || this.currentUrl && this.currentUrl !== tab.url) {
@@ -1484,7 +1630,8 @@ struct PhoneBrowser {
     }
     if (this.activeId !== tab.id) {
       this.dismissSiteDialogs();
-      this.pullDistance = 0;
+      this.updateWebPull();
+      this.endHomePull();
       this.voiceRequest = undefined;
       this.searchImage = undefined;
     }
@@ -1495,6 +1642,7 @@ struct PhoneBrowser {
     this.back = state.back;
     this.forward = state.forward;
     this.currentUrl = this.isStart(tab.url) ? '' : tab.url;
+    this.updateContinuation();
     if (activated && this.nativeScene() === '最近打开的标签页') { this.loadRecentTabs(); }
     if (activated && this.nativeScene() === 'history' && this.visitedManagers.has(tab.id)) { ++this.libraryChange; }
     this.updateNativeTabs();
@@ -1515,10 +1663,16 @@ struct PhoneBrowser {
     this.requestDiscover();
     if (!this.editing) { this.address = this.currentUrl; }
     this.syncToolbarInset();
+    this.advanceImageFlight();
+    if (this.toolbarSwipeSettling && this.toolbarSwipeTarget >= 0 && this.toolbarSwipeTarget === this.activeId &&
+        !this.toolbarSwipeRevealStarted && !this.loading) {
+      this.revealToolbarSwipe();
+    }
   }
 
   private updateNavigation(state: BrowserState): void {
     if (this.awaitingRestore) { return; }
+    if (state.desktopSite !== undefined) { this.desktopSite = state.desktopSite; }
     if (state.pageFullscreen !== undefined) {
       this.setPageFullscreen(state.pageFullscreen, state.fullscreenOrigin);
     }
@@ -1530,6 +1684,9 @@ struct PhoneBrowser {
       if (this.lastRegularSurface !== surface) { this.lastRegularSurface = surface; }
     }
     this.loading = !!state.loading;
+    if (this.webRefreshing && this.webRefreshSettled && !this.loading) {
+      this.updateWebPull();
+    }
     this.loadProgress = state.loadProgress ?? -1;
     const tab = this.regularTabs.find((t: PhoneTab) => t.id === this.activeId);
     const restore = !this.showStartPage && !state.startupContentReady && !this.privateMode &&
@@ -1607,17 +1764,21 @@ struct PhoneBrowser {
     return this.colors.toolbar;
   }
 
-  private get settingsPane(): string {
+  // The ArkUI component transform drops custom getters. Read the live stack
+  // through a regular method so system and toolbar Back see the same page.
+  private currentSettingsPage(): string {
     const path = this.settingsNav.getAllPathName() || [];
     return path[path.length - 1] || '';
   }
 
-  private pushSetting(name: string, animated: boolean = true): void {
-    if (this.settingsPane === name) { return; }
-    this.settingsNav.pushPathByName(name, undefined, animated);
+  private pushSetting(name: string, animated: boolean = true, match: string = ''): void {
+    if (this.currentSettingsPage() === name) { return; }
+    const target: SettingsTarget | undefined = match ? { title: match } : undefined;
+    this.settingsNav.pushPathByName(name, target, animated);
   }
 
   private homeOverlayChanged(): void {
+    this.updateWindowPrivacy();
     this.syncBarColors();
     if (this.discoverEnabled && !this.tabSheet && !this.library && !this.signinStage) {
       this.requestDiscover();
@@ -1643,17 +1804,18 @@ struct PhoneBrowser {
   }
 
   private secondarySurface(scene: string): ResourceColor {
+    if (scene === 'settings' || scene === 'downloadSettings' || scene === '帮助和反馈') { return this.colors.ntp; }
     if (scene === 'bookmarks' || scene === 'history' || scene === 'clearData') {
       return this.colors.bookmarkSurface;
     }
-    return ['最近打开的标签页','帮助和反馈'].includes(scene) ? this.colors.module : this.colors.toolbar;
+    return scene === '最近打开的标签页' ? this.colors.module : this.colors.toolbar;
   }
 
   private bottomSurface(): ResourceColor {
-    if (this.signinStage || this.signinSheet || this.library === '帮助和反馈' || this.library === '最近打开的标签页') { return this.colors.module; }
+    if (this.signinStage || this.signinSheet || this.library === '最近打开的标签页') { return this.colors.module; }
     if (this.library === 'bookmarks' || this.library === 'history' || this.library === 'clearData') { return this.colors.bookmarkSurface; }
     if (this.tabSheet) { return this.colors.toolbar; }
-    if (this.library === 'settings') { return this.colors.ntp; }
+    if (this.library === 'settings' || this.library === '帮助和反馈') { return this.colors.ntp; }
     if (this.showStartPage && !this.library && !this.editing && !this.privateMode) {
       return this.ntpSurface();
     }
@@ -1673,6 +1835,12 @@ struct PhoneBrowser {
   }
 
   private insetWindow?: window.Window;
+  private privacyPending: boolean = false;
+  private privacyReleaseTimer: number = -1;
+  private privacyRequest: number = 0;
+  private privacyTimer: number = -1;
+  @State private privacyProtected: boolean = false;
+  @State private privacyFailed: boolean = false;
   @State private keyboardHeight: number = 0;
   private keyboardHiding: boolean = false;
   private updateKeyboardHeight(height: number): void {
@@ -1687,23 +1855,31 @@ struct PhoneBrowser {
     }
   }
 
-  private updatePinViewport(): void {
-    if (!this.sitePromptId) { return; }
-    const prompt = this.siteDialogQueue.find((item: SiteDialogModel) => item.id === this.sitePromptId);
-    if (prompt?.pinDigits === undefined || !this.windowHeight) { return; }
+  // Private pickers do not enter the regular tab's site dialog queue.
+  private sheetViewport?: SheetViewport;
+  private observeSheetViewport(resize: SheetViewport): () => void {
+    this.sheetViewport = resize;
+    this.updateSheetViewport();
+    return () => {
+      if (this.sheetViewport === resize) { this.sheetViewport = undefined; }
+    };
+  }
+
+  private updateSheetViewport(): void {
+    if (!this.sheetViewport || !this.windowHeight) { return; }
     const keyboard = this.getUIContext().px2vp(this.keyboardHeight);
-    prompt.updatePinViewport?.(this.windowHeight - this.topInset, keyboard, this.bottomInset);
+    this.sheetViewport(this.windowHeight - this.topInset, keyboard, this.bottomInset);
   }
 
   private onKeyboardHeight = (height: number): void => {
     this.updateKeyboardHeight(height);
-    this.updatePinViewport();
+    this.updateSheetViewport();
   };
   private onKeyboardWillHide = (): void => { this.keyboardHiding = true; };
   private onKeyboardDidHide = (): void => {
     this.keyboardHeight = 0;
     this.keyboardHiding = false;
-    this.updatePinViewport();
+    this.updateSheetViewport();
     if (this.privateStage === 'probe' || this.privateStage === 'bar') { this.stopPrivateFill(); }
   };
   private onInsetsChanged = (_event: window.AvoidAreaOptions): void => { this.readInsets(); };
@@ -1734,6 +1910,10 @@ struct PhoneBrowser {
     if (this.windowWidth === width && this.windowHeight === height &&
         this.largeScreen === tablet && this.landscape === wide) { return; }
     // A tab flight's endpoints are no longer valid after a bounds change.
+    if (this.openingTab) {
+      this.selectNewTab();
+      this.openingTab = undefined;
+    }
     if (this.hubFlying) { this.resetTabMotion(); }
     this.windowWidth = width;
     this.windowHeight = height;
@@ -1745,7 +1925,7 @@ struct PhoneBrowser {
   private setPageFullscreen(enabled: boolean, origin?: string): void {
     if (this.pageFullscreen === enabled) { return; }
     this.pageFullscreen = enabled;
-    this.pullDistance = 0;
+    this.updateWebPull();
     this.syncToolbarInset();
     this.updateFullscreenBars(enabled);
     if (enabled && this.pageVisible) {
@@ -1830,7 +2010,7 @@ struct PhoneBrowser {
       const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT).topRect.height;
       this.topInset = ui.px2vp(Math.max(status, cutout));
       this.bottomInset = ui.px2vp(win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
-      this.updatePinViewport();
+      this.updateSheetViewport();
       this.syncToolbarInset();
     } catch (e) {
       console.debug('Window changing displays: ' + (e as BusinessError).code);
@@ -1946,7 +2126,157 @@ struct PhoneBrowser {
     return this.largeScreen || this.colors.arkTheme ? this.colors.toolbar : this.browserSurface();
   }
 
+  private onPrivateModeChanged(): void {
+    this.syncBarColors();
+    this.updateWindowPrivacy();
+  }
+
+  private clearPrivacyTimer(): void {
+    if (this.privacyTimer >= 0) {
+      clearTimeout(this.privacyTimer);
+      this.privacyTimer = -1;
+    }
+  }
+
+  private needsWindowPrivacy(): boolean {
+    return this.privateMode || (this.tabSheet && this.hubPrivate);
+  }
+
+  private updateWindowPrivacy(force: boolean = false): void {
+    const enabled = this.needsWindowPrivacy();
+    if (this.privacyReleaseTimer >= 0) {
+      clearTimeout(this.privacyReleaseTimer);
+      this.privacyReleaseTimer = -1;
+    }
+    if (!enabled) { this.privacyFailed = false; }
+    // Serialize OS calls. In particular an older disable must never finish
+    // after a newer enable while the private pane is visible.
+    if (this.privacyPending || (!force && enabled === this.privacyProtected)) { return; }
+    if (!enabled && this.privacyProtected) {
+      // Keep the outgoing tab / overview covered until its exit animation ends.
+      this.privacyReleaseTimer = setTimeout(() => {
+        this.privacyReleaseTimer = -1;
+        if (!this.needsWindowPrivacy()) { this.applyWindowPrivacy(false); }
+      }, 500);
+      return;
+    }
+    this.applyWindowPrivacy(enabled);
+  }
+
+  private applyWindowPrivacy(enabled: boolean): void {
+    const request = ++this.privacyRequest;
+    this.privacyFailed = false;
+    try {
+      const win = window.findWindow(this.getUIContext().getWindowName());
+      if (win.getWindowProperties().isPrivacyMode === enabled) {
+        this.privacyProtected = enabled;
+        return;
+      }
+      this.privacyProtected = false;
+      this.privacyPending = true;
+      this.privacyTimer = setTimeout(() => {
+        if (request !== this.privacyRequest) { return; }
+        this.privacyTimer = -1;
+        this.privacyFailed = this.needsWindowPrivacy();
+      }, privacyModeTimeoutMs);
+      win.setWindowPrivacyMode(enabled).then(() => {
+        this.finishWindowPrivacy(request, enabled, true);
+      }).catch((err: BusinessError) => {
+        console.warn('Window privacy mode failed: ' + err.code);
+        this.finishWindowPrivacy(request, enabled, false);
+      });
+    } catch (_) {
+      this.finishWindowPrivacy(request, enabled, false);
+    }
+  }
+
+  private finishWindowPrivacy(request: number, enabled: boolean, ok: boolean): void {
+    if (request !== this.privacyRequest) { return; }
+    this.clearPrivacyTimer();
+    this.privacyPending = false;
+    this.privacyProtected = enabled && ok;
+    this.privacyFailed = this.needsWindowPrivacy() && !ok;
+    if (enabled !== this.needsWindowPrivacy()) { this.updateWindowPrivacy(true); }
+  }
+
+  private releaseWindowPrivacy(): void {
+    // This is a window property. Never clear it while the last private frame
+    // is still visible to the task switcher. A new page rechecks onPageShow.
+    this.clearPrivacyTimer();
+    if (this.privacyReleaseTimer >= 0) {
+      clearTimeout(this.privacyReleaseTimer);
+      this.privacyReleaseTimer = -1;
+    }
+    this.privacyRequest++;
+    this.privacyPending = false;
+    this.privacyProtected = false;
+  }
+
+  private updateContinuation(): void {
+    if (!this.widget) { return; }
+    // The regular tab grid still has an active tab. Merely showing it must
+    // not tear down discovery and force the other device to rediscover us.
+    const regular = this.regularState;
+    const tab = regular?.tabs[regular.active];
+    const visible = this.pageVisible && !this.vaultRequest && !this.privateMode && !this.hubPrivate &&
+      !this.awaitingRestore && !this.library && !this.editing && !this.signinStage && !this.signinSheet;
+    const current = tab && tab.id === this.activeId && tab.url === this.currentUrl;
+    if (this.continuationTarget >= 0) {
+      const target = regular?.tabs.find((item: PhoneTab) => item.id === this.continuationTarget);
+      if (visible && target && (!current || tab?.id !== target.id ||
+          (!regular?.continuableDocument && regular?.loading && !regular?.pdfPreview))) {
+        // Never send a grid card's URL. It only determines whether an
+        // existing offer may survive the wait for the active tab.
+        setContinuationUrl(this.widget, '', !!continuationPage(target.url));
+        return;
+      }
+      clearTimeout(this.continuationTimer);
+      this.continuationTarget = -1;
+      if (!target || target.id !== tab?.id) {
+        setContinuationUrl(this.widget, '');
+        return;
+      }
+    }
+    setContinuationUrl(this.widget, visible && current && tab && regular?.continuableDocument &&
+      !this.showStartPage && !this.pdfPreview && this.regularWebDocument ? tab.url : '');
+  }
+
+  private trackExternalFile(id: number, url: string): void {
+    if (this.externalFileTab !== id) { this.externalFileTab = -1; }
+    if (!this.pendingFilePath || id === this.fileSourceTab || !url.startsWith('file:///')) { return; }
+    try {
+      if (decodeURIComponent(url.substring('file://'.length)) === this.pendingFilePath) {
+        this.externalFileTab = id;
+        this.pendingFilePath = '';
+      }
+    } catch {}
+  }
+
+  private receiveFiles(): void {
+    if (!this.openFiles.length || !this.pageVisible || this.awaitingRestore || this.vaultRequest) { return; }
+    const files = this.openFiles;
+    this.openFiles = [];
+    for (const path of files) {
+      if (!path) { this.showNotice('无法打开此文件'); continue; }
+      this.changeModel(false, 'page');
+      this.fileSourceTab = this.activeId;
+      this.pendingFilePath = path;
+      this.action('openFile', path);
+    }
+  }
+
+  private receiveContinuation(): void {
+    if (!this.continuationUrl || !this.pageVisible || this.awaitingRestore || this.vaultRequest) { return; }
+    const page = this.continuationUrl;
+    this.continuationUrl = '';
+    // Preserve every private tab, including a locked session, and bring the
+    // regular model forward before sending the new-tab command.
+    this.changeModel(false, 'page');
+    this.action('new', page);
+  }
+
   private async syncBarColors(): Promise<void> {
+    this.updateContinuation();
     this.syncTheme();
     this.syncToolbarInset();
     const ui = this.getUIContext();
@@ -1978,6 +2308,7 @@ struct PhoneBrowser {
 
   onPageShow(): void {
     this.pageVisible = true;
+    this.updateWindowPrivacy(true);
     if (this.vaultRequest) {
       this.observeInsets();
       this.readInsets();
@@ -1985,6 +2316,8 @@ struct PhoneBrowser {
       return;
     }
     this.transferTask?.foreground();
+    this.receiveContinuation();
+    this.receiveFiles();
     this.openDownloadNotification();
     this.requestDiscover();
     this.requestProviderLogo();
@@ -2002,6 +2335,7 @@ struct PhoneBrowser {
   }
 
   onPageHide(): void {
+    this.openingTab = undefined;
     this.dismissPageAction();
     this.googleVerification.cancel();
     if (this.siteDialogQueue.some((p: SiteDialogModel) => p.id === this.sitePromptId && !!p.qrImage)) {
@@ -2030,6 +2364,8 @@ struct PhoneBrowser {
       }
     }
     this.cancelDiscover();
+    this.endHomePull();
+    this.updateWebPull();
     this.pendingHomeAction = undefined;
     this.voiceRequest = undefined;
     this.clearSnackbars();
@@ -2037,10 +2373,13 @@ struct PhoneBrowser {
     if (!this.privateMode && !this.showStartPage && !this.tabSheet && this.activeId >= 0) { this.send('overview', String(this.activeId)); }
     this.scheduledPreview = '';
     this.pageVisible = false;
+    this.updateContinuation();
     this.onKeyboardDidHide();
     this.clearPrivateSelection();
     this.dismissSiteDialogs(true);
     this.resetTabMotion();
+    this.resetImagePreview();
+    this.resetToolbarSwipe();
     this.clearPhrase();
     this.stopTimer();
   }
@@ -2053,6 +2392,10 @@ struct PhoneBrowser {
   }
 
   aboutToDisappear(): void {
+    this.pageVisible = false;
+    this.updateContinuation();
+    this.logoProgress.cancel();
+    this.releaseWindowPrivacy();
     this.transferTask?.dispose();
     this.transferTask = undefined;
     this.googleVerification.cancel();
@@ -2063,7 +2406,11 @@ struct PhoneBrowser {
     this.setPageFullscreen(false);
     ++this.authEpoch;
     this.cancelDiscover();
+    this.endHomePull();
+    this.updateWebPull();
+    clearTimeout(this.doodleTimer);
     this.getUIContext().getHostContext()?.eventHub.off(PHONE_NOTICE_EVENT, this.showNotice);
+    this.getUIContext().getHostContext()?.eventHub.off(CLIPBOARD_BLOCKED_EVENT, this.clipboardBlocked);
     this.clearSnackbars();
     clearTimeout(this.bookmarkTimer);
     clearTimeout(this.previewTimer);
@@ -2072,6 +2419,8 @@ struct PhoneBrowser {
     this.dismissPageAction();
     this.pageVisible = false;
     this.resetTabMotion();
+    this.resetImagePreview();
+    this.resetToolbarSwipe();
     this.insetWindow?.off('avoidAreaChange', this.onInsetsChanged);
     this.insetWindow?.off('windowSizeChange', this.onWindowSized);
     try { display.off('change', this.onDisplayChanged); } catch (_) {}
@@ -2088,6 +2437,16 @@ struct PhoneBrowser {
   }
 
   private send(action: string, value: string = ''): void {
+    if (action === 'select' && !this.privateMode) {
+      clearTimeout(this.continuationTimer);
+      this.continuationTarget = Number(value);
+      // Withdraw after a stalled switch. Keep checking the target ID so
+      // a delayed update from the previous tab cannot offer it again.
+      this.continuationTimer = setTimeout(() => {
+        setContinuationUrl(this.widget, '');
+      }, 1000);
+      this.updateContinuation();
+    }
     this.nativeContext.ExecuteCommand(CommandType.kOpenURL, {
       url: value, user_data: this.widget.toString() + '/' + action,
       is_sync: false, is_webapp: false
@@ -2100,6 +2459,8 @@ struct PhoneBrowser {
 
   private host(url: string): string {
     if (/^(chrome|about):/i.test(url)) { return internalAddressLabel(url); }
+    // A local document has no authority. Keep the file URL, as in Android's UrlBarData.
+    if (url.startsWith('file:///')) { return url; }
     return url.replace(/^https?:\/\/(www\.)?/i, '').split(/[/?#]/)[0] || url;
   }
 
@@ -2181,8 +2542,10 @@ struct PhoneBrowser {
     const recent = this.library === '最近打开的标签页';
     if (recent) { this.library = ''; }
     this.fromHomeSearch = fromHomeSearch || !!this.searchImage;
+    // On touch focus the active URL is context for EditUrlSuggestion, not
+    // typed input. The recent-tabs overlay is not the tab underneath it.
     this.address = recent ? 'chrome://recent-tabs' :
-      this.showStartPage || /^https?:\/\//i.test(this.currentUrl) ? '' : this.currentUrl;
+      this.showStartPage || omniboxPage(this.currentUrl, this.privateMode) ? '' : this.currentUrl;
     this.editing = true;
     this.requestSuggestions(this.address);
   }
@@ -2194,8 +2557,30 @@ struct PhoneBrowser {
     }
     // Keep Chromium's current rows while the next keystroke is being
     // classified. Dropping them on each key collapses and reopens the popup.
-    if (!text) { this.suggestions = []; }
+    if (/^chrome-native:/i.test(text.trim())) {
+      this.suggestions = [];
+      this.send('suggest', '');
+      return;
+    }
+    if (!text) {
+      this.suggestions = [];
+      // Restoring a document directly may never have mounted the NTP.
+      if (!this.showStartPage && omniboxPage(this.currentUrl, this.privateMode)) { this.send('topsites'); }
+    }
     this.send(text ? 'suggest' : 'suggestFocus', text);
+  }
+
+  private useClipboard(item: ClipboardSuggestion): void {
+    if (!this.editing || this.address || this.searchImage || this.awaitingRestore ||
+        !this.pageVisible || this.privateMode || this.library || this.tabSheet) { return; }
+    if (item.link) {
+      if (item.destination) { this.action('open', item.destination); }
+    } else {
+      // Use the existing current-tab search path. Never feed clipboard text
+      // to the autocomplete service or interpret it as a browser command.
+      const request: HomeSearchRequest = { tab: this.activeId, provider: this.selectedEngineId, query: item.text };
+      if (this.canSearchHome(request)) { this.action('homeVoice', JSON.stringify(request)); }
+    }
   }
 
   private submitAddress(): void {
@@ -2207,7 +2592,7 @@ struct PhoneBrowser {
   // URLs explicitly selected in browser UI can open WebUI. Keep this separate
   // from external navigation and from free text, which can become a search.
   private openBrowserLink(url: string): void {
-    this.action(/^(chrome|about):/i.test(url) ? 'internalLink' : 'open', url);
+    this.action(/^(chrome|chrome-native|about):/i.test(url) ? 'internalLink' : 'open', url);
   }
 
   private stopEditing(): void {
@@ -2235,11 +2620,19 @@ struct PhoneBrowser {
     this.tabSheet = false;
     this.stopEditing();
     if (this.finding) { this.endFind(); }
-    if (address && /^(chrome|about):/i.test(value)) {
+    if (address && /^(chrome|chrome-native|about):/i.test(value)) {
+      // Android OverrideUrlLoadingDelegateImpl handles this in the omnibox.
+      if (/^chrome-native:\/\/gts\/?$/i.test(value)) {
+        this.showTabs();
+        return;
+      }
       const native = nativeAddress(value);
       if (native) {
         command = 'open';
         value = native;
+      } else if (/^chrome-native:/i.test(value)) {
+        this.showNotice('手机版暂不支持此页面');
+        return;
       } else if (this.privateMode) {
         this.showNotice('无法在无痕模式下打开此页面');
         return;
@@ -2300,6 +2693,7 @@ struct PhoneBrowser {
     }
     if (command === 'translate') { this.dismissedTranslations.delete(this.activeId); }
     this.pageCommand(command, value);
+    if (command === 'desktopSite' && !this.privateMode) { this.send('siteSettings'); }
   }
 
   private resetTabMotion(): void {
@@ -2410,6 +2804,10 @@ struct PhoneBrowser {
       // can accidentally photograph the hub that is being mounted above it.
       const home = this.showStartPage;
       const revision = this.homeRevision;
+      // A tab switch can still use the live frame for its zoom animation.
+      // Never keep a frozen spinner in the tab grid or on disk.
+      const pendingLogo = home && this.waitingForLogo();
+      if (homeOnly && pendingLogo) { return; }
       const arkSurface = home || !!nativeTabScene(url, false);
       const picture = arkSurface ? await ui.getComponentSnapshot().get('phoneTabSurface') : await win.snapshot();
       let cropped: image.PixelMap;
@@ -2439,7 +2837,7 @@ struct PhoneBrowser {
         this.hubImageUrl = url;
         this.hubImageAspect = aspect;
       }
-      if (home) {
+      if (home && !pendingLogo) {
         const older = this.homePreviews.filter((p: HomeTabPreview) => p.id !== id).slice(-2);
         this.homePreviews = older.concat([{ id, image: cropped, aspect }]);
         const key = this.regularTabs.find((t: PhoneTab) => t.id === id)?.previewKey;
@@ -2479,6 +2877,7 @@ struct PhoneBrowser {
   }
 
   private showTabs(): void {
+    if (this.toolbarSwipePreview) { this.resetToolbarSwipe(); }
     this.stopPrivateFill();
     if (this.privateMore) { this.clearPrivateSelection(); }
     if (this.selectionMenu) { this.dismissSiteDialogs(); }
@@ -2573,6 +2972,7 @@ struct PhoneBrowser {
   }
 
   onBackPress(): boolean {
+    if (this.openingTab) { this.openingTab = undefined; return true; }
     if (this.vaultRequest) {
       if (!this.hideVisibleKeyboard()) { this.returnFromVault(); }
       return true;
@@ -2587,7 +2987,7 @@ struct PhoneBrowser {
   }
 
   private consumeSettingsBack(): boolean {
-    const page = this.settingsPane;
+    const page = this.currentSettingsPage();
     if (page === '隐私指南' && this.guideStep > 0) {
       this.getUIContext().animateTo({curve:settingsPageSpring}, () => { this.guideStep--; });
       return true;
@@ -2628,7 +3028,7 @@ struct PhoneBrowser {
     if (this.library === 'settings') {
       if (this.consumeSettingsBack()) { return true; }
       if (this.settingsNav.size() > 0) { this.settingsNav.pop(); }
-      else if (this.searchingSettings) { this.searchingSettings = false; this.settingsQuery = ''; }
+      else if (this.searchingSettings) { this.closeSettingsSearch(); }
       else { this.exitSecondary(); }
     } else if (this.library) {
       this.libraryBack++;
@@ -2656,6 +3056,12 @@ struct PhoneBrowser {
       this.backgroundPhoneWindow();
     } else if (this.activeId >= 0) {
       this.clearSnackbars('tabs');
+      // ChromeTabbedActivity returns to the caller on Back from an
+      // externally opened tab. The native command handles the last tab.
+      if (!this.privateMode && this.activeId === this.externalFileTab && !this.back &&
+          this.currentUrl.startsWith('file:///') && this.tabs.length > 1) {
+        this.backgroundPhoneWindow();
+      }
       this.pageCommand('systemBack');
     } else {
       return false;
@@ -2679,11 +3085,67 @@ struct PhoneBrowser {
     this.toolbarAxis = '';
     this.toolbarStartTab = this.activeId;
     this.toolbarStartPrivate = this.privateMode;
+    if (this.toolbarSwipeSettling) { return; }
+    ++this.toolbarSwipeRun;
+    this.toolbarOutgoingCapture = -1;
+    this.dropToolbarSwipePreview();
+  }
+
+  private captureToolbarOutgoingPreview(): void {
+    if (this.privateMode || this.toolbarStartPrivate || this.showStartPage) { return; }
+    const tab = this.tabs.find((item: PhoneTab): boolean => item.id === this.activeId);
+    if (!tab?.previewKey || this.isStart(tab.url) || this.toolbarOutgoingCapture === tab.id) { return; }
+    this.toolbarOutgoingCapture = tab.id;
+    // Native overview only captures the active tab. Refresh the page being
+    // left now, before select moves it to the background.
+    this.send('overview', String(tab.id));
   }
 
   private toolbarDragAllowed(): boolean {
     return !this.editing && !this.menuOpen && !this.library && !this.finding && !this.tabSheet &&
-      this.activeId === this.toolbarStartTab && this.privateMode === this.toolbarStartPrivate;
+      !this.toolbarSwipeSettling && this.activeId === this.toolbarStartTab &&
+      this.privateMode === this.toolbarStartPrivate;
+  }
+
+  private toolbarSwipeTabPreview(tab: PhoneTab): TabPreview | undefined {
+    if (this.privateMode || this.toolbarStartPrivate) { return undefined; }
+    const preview = this.previews.get(tab.id);
+    if (preview && preview.url === tab.url && preview.key === tab.previewKey) { return preview; }
+    const saved = tab.previewKey ? this.savedPreviews.get(tab.previewKey) : undefined;
+    return saved ? { key: tab.previewKey, url: tab.url, source: saved.source, aspect: saved.aspect } : undefined;
+  }
+
+  private dropToolbarSwipePreview(): void {
+    this.toolbarSwipePreview = undefined;
+    this.toolbarSwipeTarget = -1;
+    this.toolbarSwipeX = 0;
+    this.toolbarSwipeOpacity = 1;
+  }
+
+  private updateToolbarSwipePreview(dx: number): void {
+    if (this.toolbarSwipeSettling) { return; }
+    const tab = this.adjacentTab(dx);
+    if (!dx || !tab) {
+      this.dropToolbarSwipePreview();
+      return;
+    }
+    const side = dx < 0 ? 1 : -1;
+    if (!this.toolbarSwipePreview || this.toolbarSwipeTarget !== tab.id || this.toolbarSwipeSide !== side) {
+      const preview = this.toolbarSwipeTabPreview(tab);
+      const bounds = preview ? this.pageBounds() : undefined;
+      if (!preview || !bounds) {
+        this.dropToolbarSwipePreview();
+        return;
+      }
+      this.toolbarSwipeTarget = tab.id;
+      this.toolbarSwipeSide = side;
+      this.toolbarSwipeFrame = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+      this.toolbarSwipeOpacity = 1;
+      this.toolbarSwipePreview = preview;
+    }
+    // Both pages follow the same resisted offset. The incoming page starts
+    // just outside the opposite edge and meets the live page at the seam.
+    this.toolbarSwipeX = (side > 0 ? this.windowWidth : -this.windowWidth) + this.toolbarDragX * 0.72;
   }
 
   private moveToolbarDrag(e: GestureEvent): void {
@@ -2695,9 +3157,79 @@ struct PhoneBrowser {
     if (this.toolbarAxis === 'x') {
       const limit: number = this.adjacentTab(e.offsetX) ? 92 : 18;
       this.toolbarDragX = resistedDrag(e.offsetX, limit);
+      this.updateToolbarSwipePreview(e.offsetX);
+      if (this.adjacentTab(e.offsetX)) { this.captureToolbarOutgoingPreview(); }
     } else if (this.toolbarAxis === 'y') {
       this.toolbarDragY = resistedDrag(Math.max(0, this.toolbarAtBottom() ? -e.offsetY : e.offsetY), 112);
     }
+  }
+
+  private returnToolbarDrag(): void {
+    const run = this.toolbarSwipeRun;
+    const exitX = this.toolbarSwipeSide > 0 ? this.windowWidth : -this.windowWidth;
+    this.getUIContext().animateTo({ curve: settingsPageSpring, onFinish: () => {
+      if (run === this.toolbarSwipeRun && !this.toolbarSwipeSettling) { this.dropToolbarSwipePreview(); }
+    } }, () => {
+      this.toolbarDragX = 0;
+      this.toolbarDragY = 0;
+      if (this.toolbarSwipePreview) { this.toolbarSwipeX = exitX; }
+    });
+  }
+
+  private commitToolbarSwipe(targetId: number): void {
+    const run = this.toolbarSwipeRun;
+    this.toolbarSwipeSettling = true;
+    this.toolbarSwipeRevealStarted = false;
+    const direction = this.toolbarSwipeSide > 0 ? -1 : 1;
+    const offset = direction * Math.max(1, this.windowWidth) / 0.72;
+    this.getUIContext().animateTo({ curve: settingsPageSpring, onFinish: () => {
+      if (run !== this.toolbarSwipeRun) { return; }
+      // A close, tab switch or navigation can finish during the spring.
+      const next = this.tabs.find((tab: PhoneTab) => tab.id === targetId);
+      if (this.privateMode || this.tabSheet || this.library || !next ||
+          this.activeId !== this.toolbarStartTab || this.toolbarSwipePreview?.url !== next.url ||
+          this.toolbarSwipePreview?.key !== next.previewKey) {
+        this.resetToolbarSwipe();
+        return;
+      }
+      this.toolbarDragX = 0;
+      this.toolbarDragY = 0;
+      this.toolbarSwipeRevealTimer = setTimeout(() => {
+        if (run === this.toolbarSwipeRun) { this.revealToolbarSwipe(); }
+      }, 800);
+      this.action('select', String(targetId));
+    } }, () => {
+      this.toolbarDragX = offset;
+      this.toolbarSwipeX = 0;
+    });
+  }
+
+  private revealToolbarSwipe(): void {
+    if (!this.toolbarSwipeSettling || this.toolbarSwipeRevealStarted) { return; }
+    this.toolbarSwipeRevealStarted = true;
+    if (this.toolbarSwipeRevealTimer >= 0) {
+      clearTimeout(this.toolbarSwipeRevealTimer);
+      this.toolbarSwipeRevealTimer = -1;
+    }
+    const run = this.toolbarSwipeRun;
+    this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut, onFinish: () => {
+      if (run === this.toolbarSwipeRun) { this.resetToolbarSwipe(); }
+    } }, () => {
+      this.toolbarSwipeOpacity = 0;
+    });
+  }
+
+  private resetToolbarSwipe(): void {
+    ++this.toolbarSwipeRun;
+    if (this.toolbarSwipeRevealTimer >= 0) {
+      clearTimeout(this.toolbarSwipeRevealTimer);
+      this.toolbarSwipeRevealTimer = -1;
+    }
+    this.toolbarDragX = 0;
+    this.toolbarDragY = 0;
+    this.toolbarSwipeSettling = false;
+    this.toolbarSwipeRevealStarted = false;
+    this.dropToolbarSwipePreview();
   }
 
   private endToolbarDrag(e?: GestureEvent): void {
@@ -2705,35 +3237,46 @@ struct PhoneBrowser {
     const axis = this.toolbarAxis;
     this.toolbarAxis = '';
     const inward = e ? (this.toolbarAtBottom() ? -e.offsetY : e.offsetY) : 0;
-    this.getUIContext().animateTo({ curve: settingsPageSpring }, () => {
-      this.toolbarDragX = 0; this.toolbarDragY = 0;
-    });
-    if (!e || !allowed) { return; }
-    if (axis === 'y' && inward >= 48) { this.showTabs(); }
-    if (axis === 'x' && (Math.abs(e.offsetX) >= 56 ||
-        (Math.abs(e.offsetX) >= 24 && e.offsetX * e.velocityX > 0 && Math.abs(e.velocityX) >= 700))) {
-      const next = this.adjacentTab(e.offsetX);
-      if (next) { this.action('select', String(next.id)); }
+    if (!e || !allowed) {
+      this.returnToolbarDrag();
+      return;
     }
+    const next = axis === 'x' ? this.adjacentTab(e.offsetX) : undefined;
+    const commit = !!next && (Math.abs(e.offsetX) >= 56 ||
+      (Math.abs(e.offsetX) >= 24 && e.offsetX * e.velocityX > 0 && Math.abs(e.velocityX) >= 700));
+    if (commit && next) {
+      this.captureToolbarOutgoingPreview();
+      const side = e.offsetX < 0 ? 1 : -1;
+      if (this.toolbarSwipePreview && this.toolbarSwipeTarget === next.id && this.toolbarSwipeSide === side) {
+        this.commitToolbarSwipe(next.id);
+      } else {
+        this.returnToolbarDrag();
+        this.action('select', String(next.id));
+      }
+      return;
+    }
+    this.returnToolbarDrag();
+    if (axis === 'y' && inward >= 48) { this.showTabs(); }
   }
 
-  private dragHintTitle(dx: number): string {
-    const tab = this.adjacentTab(dx);
-    if (!tab) { return ''; }
-    return this.isStart(tab.url) ? '新标签页' : tab.title || this.host(tab.url);
+  @Builder
+  toolbarSwipePlaceholder() {
+    if (this.toolbarSwipePreview) {
+      Stack({ alignContent: Alignment.TopStart }) {
+        Image(this.toolbarSwipePreview.source)
+          .width(this.toolbarSwipeFrame.width).height(this.toolbarSwipeFrame.height)
+          .position({ x: this.toolbarSwipeFrame.x, y: this.toolbarSwipeFrame.y })
+          .objectFit(ImageFit.Cover).syncLoad(true)
+          .onError(() => { if (!this.toolbarSwipeSettling) { this.dropToolbarSwipePreview(); } })
+      }.width('100%').height('100%').backgroundColor(this.browserSurface())
+        .translate({ x: this.toolbarSwipeX }).opacity(this.toolbarSwipeOpacity)
+        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+    }
   }
 
   @Builder
   toolbarDragHint() {
-    if (this.toolbarDragX !== 0 && this.adjacentTab(this.toolbarDragX)) {
-      Row({space:10}) {
-        this.icon(() => this.privateMode ? $r('app.media.phone_menu_incognito') : $r('app.media.phone_tabs'), 20)
-        Text(this.dragHintTitle(this.toolbarDragX))
-          .fontSize(16).fontColor(this.colors.ink).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
-      }.constraintSize({maxWidth:'86%'}).height(48).padding({left:16,right:16}).borderRadius(24)
-        .backgroundColor(this.colors.module).shadow(ShadowStyle.OUTER_DEFAULT_XS)
-        .translate({x:this.toolbarDragX * 0.38}).opacity(Math.min(1, Math.abs(this.toolbarDragX) / 32))
-    } else if (this.toolbarDragY > 0) {
+    if (this.toolbarDragY > 0) {
       Row() { this.icon(() => $r('app.media.phone_tabs'), 22) }.width(44).height(44).justifyContent(FlexAlign.Center)
         .backgroundColor(this.colors.module).borderRadius(22).shadow(ShadowStyle.OUTER_DEFAULT_XS)
         .translate({y:(this.toolbarAtBottom() ? -1 : 1) * this.toolbarDragY * 0.35})
@@ -2786,26 +3329,51 @@ struct PhoneBrowser {
   }
 
   @Builder
+  addressText() {
+    // Android's url_bar.xml has no pressed background. Anchor the long-press
+    // menu to the URL text, leaving the adjacent icon buttons independent.
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      Text() {
+        if (!this.largeScreen) {
+          Span(this.currentUrl ? this.host(this.currentUrl) : '搜索或输入网址').fontColor(this.colors.ink)
+        } else if (this.showStartPage || !this.currentUrl) {
+          Span(this.searchHint()).fontColor(this.colors.subtle)
+        } else {
+          Span(tabletLocation(this.currentUrl).origin).fontColor(this.colors.ink)
+          Span(tabletLocation(this.currentUrl).rest).fontColor(this.colors.subtle)
+        }
+      }.width('100%').fontSize(16).maxLines(1).textAlign(TextAlign.Start)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        // Anchor to the line box, not the 40/48 vp hit target. Compensate
+        // for the menu's content inset to align its labels with the URL.
+        .bindContextMenu(this.addressMenuVisible, this.addressMenu(), {
+          hapticFeedbackMode: HapticFeedbackMode.ENABLED,
+          placement: this.toolbarAtBottom() ? Placement.TopLeft : Placement.BottomLeft,
+          offset: { x: -16, y: 0 },
+          onDisappear: () => { this.addressMenuVisible = false; }
+        })
+    }.height(this.largeScreen ? 48 : 40).layoutWeight(1)
+      .padding({ left: 0, right: this.largeScreen ? (this.tabletButtons().bookmark ? 0 : 16) : 12 })
+      .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).draggable(false)
+      .accessibilityText('地址栏').onClick(() => this.editAddress())
+      .priorityGesture(LongPressGesture({ duration: 500 }).onAction(() => {
+        if (!this.editing && (!this.largeScreen || (!this.showStartPage && !!this.currentUrl))) {
+          this.addressMenuVisible = true;
+        }
+      }))
+      .onDisAppear(() => { this.addressMenuVisible = false; })
+  }
+
+  @Builder
   tabletAddress() {
     // Android's modern_toolbar_tablet_text_box_background has 4 dp insets.
     // Anchor the focused popover to the full hit area, not the inset fill.
     Stack() {
-      Row().width('100%').height(40).borderRadius(24).backgroundColor((this.colors.field))
+      Row().width('100%').height(40).borderRadius(24).backgroundColor(this.colors.field)
         .hitTestBehavior(HitTestMode.None)
       Row() {
         this.addressStatus()
-        Button({type:ButtonType.Normal}) {
-          Text() {
-            if (this.showStartPage || !this.currentUrl) {
-              Span(this.searchHint()).fontColor((this.colors.subtle))
-            } else {
-              Span(tabletLocation(this.currentUrl).origin).fontColor((this.colors.ink))
-              Span(tabletLocation(this.currentUrl).rest).fontColor((this.colors.subtle))
-            }
-          }.width('100%').fontSize(16).maxLines(1).textAlign(TextAlign.Start)
-            .textOverflow({overflow:TextOverflow.Ellipsis})
-        }.height(48).layoutWeight(1).padding({left:0, right:this.tabletButtons().bookmark ? 0 : 16})
-          .backgroundColor(Color.Transparent).accessibilityText('地址栏').onClick(() => this.editAddress())
+        this.addressText()
         if (this.tabletButtons().bookmark) {
           Button({type:ButtonType.Circle}) {
             Image(this.canSharePage() ? this.bookmarkIcon() : $r('app.media.phone_menu_star')).width(24).height(24)
@@ -2848,15 +3416,9 @@ struct PhoneBrowser {
       } else if (!this.showStartPage || this.privateMode) {
         Row() {
           this.addressStatus()
-          Button({ type: ButtonType.Normal }) {
-            Text(this.currentUrl ? this.host(this.currentUrl) : '搜索或输入网址').fontSize(16)
-              .fontColor(this.colors.ink).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-              .width('100%').textAlign(TextAlign.Start)
-          }.height(40).layoutWeight(1).padding({ right: 12 }).backgroundColor(Color.Transparent)
-            .accessibilityText('地址栏').onClick(() => this.editAddress())
+          this.addressText()
         }.height(40).layoutWeight(1).borderRadius(20).clip(true)
           .backgroundColor(this.colors.field)
-          .bindContextMenu(this.addressPositionMenu(), ResponseType.LongPress)
       } else {
         Blank().layoutWeight(1)
         Button({ type: ButtonType.Circle }) { this.accountAvatar(28, true) }
@@ -2907,19 +3469,44 @@ struct PhoneBrowser {
     return $r('app.media.phone_share');
   }
 
+  private selectNewTab(): void {
+    if (!this.openingTab || this.openingSource !== this.activeId || this.tabSheet || this.library) { return; }
+    this.openingSource = -1;
+    this.switchMode(this.privateMode);
+  }
+
   private runShortcut(): void {
-    if (this.shortcutAction === '打开新的标签页') { this.switchMode(this.privateMode); }
+    if (this.shortcutAction === '打开新的标签页') {
+      if (this.openingTab) { return; }
+      const page = this.largeScreen ? undefined : this.pageBounds();
+      if (!page) { this.switchMode(this.privateMode); return; }
+      this.openingSource = this.activeId;
+      this.openingTab = page;
+    }
     else if (this.shortcutAction === '添加到书签') { this.action('bookmark'); }
     else if (this.shortcutAction === '翻译') { this.action('translate'); }
     else { this.sharePage(); }
   }
 
   @Builder
-  addressPositionMenu() {
+  addressMenu() {
     Menu() {
-      MenuItem({ content: this.bottomToolbar ? '将地址栏移至顶部' : '将地址栏移至底部' })
-        .onClick(() => { this.bottomToolbar = !this.bottomToolbar; })
+      if (!this.largeScreen) {
+        MenuItem({ content: this.bottomToolbar ? '将地址栏移至顶部' : '将地址栏移至底部' })
+          .onClick(() => { this.bottomToolbar = !this.bottomToolbar; })
+      }
+      if (this.currentUrl) {
+        MenuItem({ content: '复制链接' }).onClick(() => this.copyAddressLink())
+      }
     }
+  }
+
+  private async copyAddressLink(): Promise<void> {
+    try {
+      await pasteboard.getSystemPasteboard().setData(
+        pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.currentUrl));
+      this.showNotice('已复制网址');
+    } catch (_) { this.showNotice('无法复制网址'); }
   }
 
   private canFillPrivate(tab: number): boolean {
@@ -3019,9 +3606,11 @@ struct PhoneBrowser {
       this.choosePrivatePassword(channel, model, choice);
     };
     this.privateSheet = new CustomDialogController({
-      builder: PhoneSiteDialog({colors: this.colors, model, mode: this.themeMode(), answer}),
+      builder: PhoneSiteDialog({colors: this.colors, model, mode: this.themeMode(), answer,
+        observeViewport: (resize: SheetViewport) => this.observeSheetViewport(resize)}),
       autoCancel: true, customStyle: true,
       alignment: model.kind === 'confirmation' ? DialogAlignment.Center : DialogAlignment.Bottom,
+      keyboardAvoidMode: model.kind === 'allPasswords' ? KeyboardAvoidMode.NONE : KeyboardAvoidMode.DEFAULT,
       cancel: () => answer('dismiss')
     });
     this.privateSheet.open();
@@ -3255,6 +3844,71 @@ struct PhoneBrowser {
     if (prompt) { this.finishSiteDialog(prompt.id, 'dismiss'); }
   }
 
+  private pendingClipboardPrompt: number = 0;
+  private clipboardNoticeShown: boolean = false;
+
+  private clipboardPageActive(tab: number): boolean {
+    return this.pageVisible && !this.privateMode && !this.tabSheet && !this.library && !this.editing &&
+      !this.signinStage && !this.signinSheet && !this.awaitingRestore && this.activeId === tab;
+  }
+
+  // Chromium can remember a site's Allow decision longer than the OS grant.
+  // Never block the native clipboard callback on a system permission dialog.
+  private clipboardBlocked = (): void => {
+    const tab = this.activeId;
+    if (this.clipboardNoticeShown || this.sitePromptId || !this.clipboardPageActive(tab) ||
+        !this.regularWebDocument || !/^https?:\/\//i.test(this.currentUrl)) { return; }
+    this.clipboardNoticeShown = true;
+    const page = this.currentUrl;
+    this.postSnackbar('notice', $r('app.string.phone_clipboard_blocked'), $r('app.string.phone_clipboard_allow'),
+      (accepted: boolean) => {
+        if (accepted && !this.sitePromptId && this.clipboardPageActive(tab) && page === this.currentUrl) {
+          this.enableClipboard(tab);
+        }
+      });
+  };
+
+  private async enableClipboard(tab: number): Promise<void> {
+    const granted = await requestClipboardRead(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    if (this.clipboardPageActive(tab)) {
+      this.showNotice(granted ? '已允许读取剪贴板，请重试' : '请在系统设置中允许 Chromium 读取剪贴板');
+    }
+  }
+
+  private async answerSiteDialog(model: SiteDialogModel, decision: string): Promise<void> {
+    if (model.kind !== 'permission' || model.permission !== 'clipboard' ||
+        (decision !== 'allow' && decision !== 'once')) {
+      this.finishSiteDialog(model.id, decision);
+      return;
+    }
+    if (this.sitePromptId !== model.id || this.pendingClipboardPrompt === model.id) { return; }
+    this.pendingClipboardPrompt = model.id;
+    let granted = await requestClipboardRead(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    if (granted && this.sitePromptId === model.id && this.siteController) {
+      // The OS window can be focused while the site dialog still owns focus.
+      // Keep the original prompt pending until its exit transition completes
+      // and the web surface can deliver the focus event to Blink.
+      const dialog = this.siteController;
+      this.siteController = undefined;
+      granted = await new Promise<boolean>((resolve) => {
+        const timeout = setTimeout(() => { resolve(false); }, 1500);
+        model.clipboardDialogClosed = () => {
+          clearTimeout(timeout);
+          setTimeout(() => { resolve(true); }, 50);
+        };
+        dialog.close();
+      });
+      model.clipboardDialogClosed = undefined;
+    }
+    if (this.pendingClipboardPrompt !== model.id) { return; }
+    this.pendingClipboardPrompt = 0;
+    if (this.sitePromptId !== model.id) { return; }
+    const current = this.clipboardPageActive(model.tab);
+    // A system denial must not save an Allow or Block rule for this site.
+    this.finishSiteDialog(model.id, granted && current ? decision : 'dismiss');
+    if (!granted && current) { this.showNotice('请在系统设置中允许 Chromium 读取剪贴板'); }
+  }
+
   private showNextSiteDialog(): void {
     if (this.sitePromptId || !this.siteDialogQueue.length) { return; }
     const model = this.siteDialogQueue[0];
@@ -3263,7 +3917,12 @@ struct PhoneBrowser {
       this.finishSiteDialog(model.id, 'dismiss');
       return;
     }
-    if (model.kind === 'external' && !canOfferExternalLink(model.externalUrl || '')) {
+    if (model.kind === 'permission' && model.quiet) {
+      this.sitePromptId = model.id;
+      this.quietPermission = model;
+      return;
+    }
+    if (model.kind === 'external' && !canOfferExternalLink(model.externalUrl || '', !!model.paymentRedirect)) {
       this.finishSiteDialog(model.id, 'dismiss');
       return;
     }
@@ -3281,7 +3940,7 @@ struct PhoneBrowser {
         !this.privateMode && biometricAvailable();
     }
     this.sitePromptId = model.id;
-    if (model.kind === 'repost') { this.pullDistance = 0; }
+    if (model.kind === 'repost') { this.updateWebPull(); }
     if (model.kind === 'credentialFill') { this.requestSystemFill(model); return; }
     if (model.kind === 'textSelection') {
       this.selectionExpanded = false;
@@ -3296,12 +3955,14 @@ struct PhoneBrowser {
             this.send('phoneCableAdvert', JSON.stringify({ id: model.id, decision: value }));
           }
         },
-        pinMounted: () => this.updatePinViewport(),
+        observeViewport: (resize: SheetViewport) => this.observeSheetViewport(resize),
         submitPin: (value: string) => this.submitPasskeyPin(model, value),
-        answer: (choice: string) => this.finishSiteDialog(model.id, choice) }),
+        answer: (choice: string) => this.answerSiteDialog(model, choice) }),
       autoCancel: true, alignment: credentials ? DialogAlignment.Bottom : DialogAlignment.Center,
-      keyboardAvoidMode: model.pinDigits !== undefined ? KeyboardAvoidMode.NONE : KeyboardAvoidMode.DEFAULT,
+      keyboardAvoidMode: model.pinDigits !== undefined || model.kind === 'allPasswords' ?
+        KeyboardAvoidMode.NONE : KeyboardAvoidMode.DEFAULT,
       customStyle: true,
+      onDidDisappear: () => { model.clipboardDialogClosed?.(); },
       cancel: () => this.finishSiteDialog(model.id, 'dismiss')
     });
     this.siteController.open();
@@ -3342,6 +4003,7 @@ struct PhoneBrowser {
   }
 
   private removeSiteDialog(id: number): void {
+    if (this.quietPermission?.id === id) { this.quietPermission = undefined; }
     if (this.passwordNotice?.id === id) { this.passwordNotice = undefined; }
     if (this.fillingBar?.id === id) { this.fillingBar = undefined; }
     if (this.selectionMenu?.id === id) { this.selectionMenu = undefined; }
@@ -3368,6 +4030,9 @@ struct PhoneBrowser {
       model?.kind === 'passkeySheet' && model.offerBiometrics;
     if (enableBiometrics) { decision = 'dismiss'; }
     const manage = model?.kind === 'passwordSources' && decision === 'manage';
+    const imagePreview = model?.kind === 'pageContext' && decision === PHONE_IMAGE_PREVIEW_COMMAND &&
+      this.pageVisible && !this.privateMode && model.tab === this.activeId && !this.tabSheet && !this.library ?
+      phoneImageContext(model.imageUrl, model.imagePreviewData) : undefined;
     this.removeSiteDialog(id);
     if (model?.privateRepost) {
       if (decision === 'resend' && this.pageVisible && this.privateMode && !this.privateLocked &&
@@ -3377,12 +4042,191 @@ struct PhoneBrowser {
         model.privateRepost.cancel();
       }
     } else {
-      const reply: SiteDialogAnswer = { id, decision: manage ? 'dismiss' : decision };
+      const reply: SiteDialogAnswer = { id, decision: manage || imagePreview ? 'dismiss' : decision };
       this.send('siteDialogReply', JSON.stringify(reply));
       if (manage) { this.action('open', 'chrome://settings/passwords'); }
       if (enableBiometrics) { this.enableGoogleBiometrics(); }
     }
     this.showNextSiteDialog();
+    if (imagePreview) { this.presentImagePreview(imagePreview); }
+  }
+
+  private showBackgroundTabToast(): void {
+    if (!this.pageVisible || this.privateMode || this.tabSheet || this.library) { return; }
+    this.getUIContext().getPromptAction().showToast({
+      message: $r('app.string.phone_background_tab_opened'),
+      duration: 2000,
+      bottom: this.toolbarAtBottom() ? 56 + 16 : 64
+    });
+  }
+
+  private presentImagePreview(image: PhoneImagePreviewInfo): void {
+    this.imagePreview = image;
+    this.imagePreviewOpen = true;
+  }
+
+  private imagePreviewBounds(): TabBounds | undefined {
+    const ui = this.getUIContext();
+    try {
+      const rect = ui.getComponentUtils().getRectangleById('phoneImagePreviewContent');
+      const width = ui.px2vp(rect.size.width);
+      const height = ui.px2vp(rect.size.height);
+      if (width <= 0 || height <= 0) { return undefined; }
+      return { x: ui.px2vp(rect.windowOffset.x), y: ui.px2vp(rect.windowOffset.y), width: width, height: height };
+    } catch (_) {
+      return undefined;
+    }
+  }
+
+  private async cropImagePreviewContent(source: image.PixelMap): Promise<image.PixelMap | undefined> {
+    const ui = this.getUIContext();
+    try {
+      const surface = ui.getComponentUtils().getRectangleById('phoneImagePreviewSurface');
+      const content = ui.getComponentUtils().getRectangleById('phoneImagePreviewContent');
+      const pixels = source.getImageInfoSync().size;
+      const x = Math.max(0, Math.round(content.windowOffset.x - surface.windowOffset.x));
+      const y = Math.max(0, Math.round(content.windowOffset.y - surface.windowOffset.y));
+      const width = Math.min(pixels.width - x, Math.round(content.size.width));
+      const height = Math.min(pixels.height - y, Math.round(content.size.height));
+      if (width <= 0 || height <= 0) { return undefined; }
+      return await source.createCroppedAndScaledPixelMap({ x: x, y: y, size: { width: width, height: height } }, 1, 1);
+    } catch (_) {
+      return undefined;
+    }
+  }
+
+  private async openPreviewInChromium(): Promise<void> {
+    if (!this.imagePreviewOpen || !this.imagePreview || this.imageFlightOpen || this.imageFlightFading) { return; }
+    const ui = this.getUIContext();
+    const run = ++this.imageFlightRun;
+    const info = this.imagePreview;
+    const bounds = this.imagePreviewBounds();
+    let picture: image.PixelMap | undefined = undefined;
+    let whole: image.PixelMap | undefined = undefined;
+    if (bounds) {
+      try {
+        whole = await ui.getComponentSnapshot().get('phoneImagePreviewSurface');
+        if (whole) { picture = await this.cropImagePreviewContent(whole); }
+      } catch (_) {
+        picture = undefined;
+      } finally {
+        if (whole) { whole.release().catch(() => {}); }
+      }
+    }
+    if (run !== this.imageFlightRun || !this.imagePreviewOpen || this.imagePreview?.url !== info.url) {
+      if (picture) { picture.release().catch(() => {}); }
+      return;
+    }
+    if (!bounds || !picture) {
+      if (picture) { picture.release().catch(() => {}); }
+      this.imagePreviewOpen = false;
+      this.action('new', info.url);
+      return;
+    }
+    this.imageFlightImage = picture;
+    this.imageFlightBounds = bounds;
+    this.imageFlightCorner = 0;
+    this.imageFlightOpacity = 1;
+    this.imageFlightExpanded = false;
+    this.imageFlightFading = false;
+    this.imageFlightUrl = info.url;
+    this.imageFlightFrom = this.activeId;
+    this.imageFlightOpen = true;
+    this.imagePreviewOpen = false;
+    const page = this.pageBounds();
+    this.action('new', info.url);
+    // Animate just the image viewport. The sheet's handle and toolbar
+    // dismiss on their own, and the image grows into the new tab viewport.
+    const target: TabBounds = page ? { x: page.x, y: page.y, width: page.width, height: page.height } :
+      { x: 0, y: 0, width: this.windowWidth, height: this.windowHeight };
+    const play = (): void => {
+      if (run !== this.imageFlightRun || !this.imageFlightOpen) { return; }
+      ui.animateTo({ curve: settingsPageSpring, onFinish: () => this.imageFlightArrived(run) }, () => {
+        this.imageFlightBounds = target;
+      });
+    };
+    // Mount the cropped ArkWeb content above the dismissing sheet before the
+    // spring starts. Both callback frames precede the next layout pass.
+    ui.postFrameCallback(new PhoneMotionFrame(() => {
+      ui.postFrameCallback(new PhoneMotionFrame(play));
+    }));
+  }
+
+  private imageFlightReady(): boolean {
+    return this.imageFlightOpen && this.activeId !== this.imageFlightFrom && this.currentUrl === this.imageFlightUrl &&
+      !this.showStartPage && !this.loading && !this.privateMode && this.nativeScene() === '';
+  }
+
+  private imageFlightArrived(run: number): void {
+    if (run !== this.imageFlightRun || !this.imageFlightOpen || this.imageFlightFading) { return; }
+    this.imageFlightExpanded = true;
+    if (this.imageFlightReady()) {
+      this.fadeImageFlight();
+      return;
+    }
+    this.imageFlightFallback = setTimeout(() => {
+      if (run === this.imageFlightRun) { this.fadeImageFlight(); }
+    }, 1800);
+  }
+
+  private fadeImageFlight(): void {
+    if (!this.imageFlightOpen || this.imageFlightFading) { return; }
+    this.imageFlightFading = true;
+    if (this.imageFlightFallback >= 0) {
+      clearTimeout(this.imageFlightFallback);
+      this.imageFlightFallback = -1;
+    }
+    const run = this.imageFlightRun;
+    this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut, onFinish: () => {
+      if (run === this.imageFlightRun) { this.closeImageFlight(); }
+    } }, () => {
+      this.imageFlightOpacity = 0;
+    });
+  }
+
+  private advanceImageFlight(): void {
+    if (this.imageFlightOpen && this.imageFlightExpanded && !this.imageFlightFading && this.imageFlightReady()) {
+      this.fadeImageFlight();
+    }
+  }
+
+  private closeImageFlight(): void {
+    const picture = this.imageFlightImage;
+    this.imageFlightOpen = false;
+    this.imageFlightImage = undefined;
+    this.imageFlightOpacity = 1;
+    this.imageFlightExpanded = false;
+    this.imageFlightFading = false;
+    this.imageFlightUrl = '';
+    this.imageFlightFrom = -1;
+    if (!this.imagePreviewOpen) { this.imagePreview = undefined; }
+    if (this.imageFlightFallback >= 0) {
+      clearTimeout(this.imageFlightFallback);
+      this.imageFlightFallback = -1;
+    }
+    if (picture) {
+      // Keep the bitmap alive until the cover has unmounted.
+      setTimeout(() => { picture.release().catch(() => {}); }, 120);
+    }
+  }
+
+  private resetImagePreview(): void {
+    ++this.imageFlightRun;
+    if (this.imageFlightFallback >= 0) {
+      clearTimeout(this.imageFlightFallback);
+      this.imageFlightFallback = -1;
+    }
+    const picture = this.imageFlightImage;
+    this.imagePreviewOpen = false;
+    this.imageFlightOpen = false;
+    this.imageFlightImage = undefined;
+    this.imageFlightOpacity = 1;
+    this.imageFlightExpanded = false;
+    this.imageFlightFading = false;
+    this.imageFlightUrl = '';
+    this.imageFlightFrom = -1;
+    this.imagePreview = undefined;
+    if (picture) { picture.release().catch(() => {}); }
   }
 
   private dismissSiteDialogs(allowSystemSheet: boolean = false): void {
@@ -3406,6 +4250,20 @@ struct PhoneBrowser {
     return this.privateMode ? /^https?:/.test(this.currentUrl) : this.regularWebDocument;
   }
 
+  private shareOmniboxPage(tab: number, address: string): void {
+    if (!this.editing || !this.pageVisible || this.tabSheet || this.library || this.showStartPage ||
+        this.searchImage || this.address || tab !== this.activeId || address !== this.currentUrl ||
+        !omniboxPage(address, this.privateMode)) { return; }
+    this.stopEditing();
+    if (/^chrome:\/\//i.test(address)) {
+      // WebUI is not a system hyperlink. Share only the internal page name,
+      // never the page's diagnostic data, query, fragment or subpath.
+      this.shareSelection(address.split('/', 3).join('/'));
+    } else {
+      this.sharePage();
+    }
+  }
+
   private sharePage(): void {
     this.menuOpen = false;
     if (!this.privateMode) {
@@ -3414,6 +4272,22 @@ struct PhoneBrowser {
     }
     const page = this.privatePages.get(this.activePrivate);
     if (page?.attached) { this.showSystemShare(page.controller.getUrl(), page.title); }
+  }
+
+  private async shareNetLog(tab: number, format: string): Promise<void> {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!context || this.privateMode || !this.pageVisible) { return; }
+    if (format !== 'json' && format !== 'jsonl') { this.showNotice('无法找到网络日志'); return; }
+    try {
+      const file = context.getApplicationContext().tempDir + '/net-export/chrome-net-export-log.' + format;
+      if (!await fileIo.access(file)) { this.showNotice('无法找到网络日志'); return; }
+      if (this.privateMode || !this.pageVisible || this.activeId !== tab ||
+          !/^chrome:\/\/net-export(?:[/?#]|$)/.test(this.currentUrl)) { return; }
+      const data = new systemShare.SharedData({
+        utd: uniformTypeDescriptor.UniformDataType.FILE, uri: fileUri.getUriFromPath(file)
+      });
+      await new systemShare.ShareController(data).show(context, {});
+    } catch { this.showNotice('无法分享网络日志'); }
   }
 
   private async showSystemShare(pageUrl: string, pageTitle: string): Promise<void> {
@@ -3458,8 +4332,7 @@ struct PhoneBrowser {
 
   private searchOriginY(): number {
     if (!this.fromHomeSearch || !this.showStartPage) { return 0; }
-    const header = this.homeProvider.google || this.doodle.light ||
-      (this.homeProvider.hasLogo && this.doodleRequest) ? this.logoMargin() + this.ntpLogoHeight() + 20 : 24;
+    const header = this.hasLogoArea() ? this.logoMargin() + this.ntpLogoHeight() + 20 : 24;
     return Math.max(0, 56 + header - this.ntpScrollY);
   }
 
@@ -3472,7 +4345,11 @@ struct PhoneBrowser {
         .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
       Column() {
         PhoneOmnibox({
+          clipboardTab: this.pageVisible && !this.awaitingRestore && !this.privateMode && !this.library &&
+            !this.tabSheet && !this.signinStage && !this.signinSheet && !this.voiceRequest ? this.activeId : -1,
+          selectClipboard: (item: ClipboardSuggestion) => this.useClipboard(item),
           query:$address, suggestions:$suggestions, tablet:this.fullToolbar(), viewport:this.windowWidth,
+          largeScreen:this.largeScreen, landscape:this.landscape, currentTab:this.activeId,
           availableHeight:this.windowHeight - this.toolbarTop() -
             Math.max(this.bottomInset, this.getUIContext().px2vp(this.keyboardHeight)),
           anchorLeft:this.addressLeft, anchorWidth:this.addressWidth, startY:this.searchOriginY(),
@@ -3484,7 +4361,7 @@ struct PhoneBrowser {
           fetchIcon:(url: string) => { if (!this.privateMode) { this.send('favicon', url); } },
           suggest:(text: string) => this.requestSuggestions(text), submit:() => this.submitAddress(),
           open:(url: string) => this.openBrowserLink(url), dismiss:() => this.stopEditing(),
-          share:() => this.sharePage(),
+          share:(tab: number, address: string) => this.shareOmniboxPage(tab, address),
           remove:(url: string) => { if (!this.privateMode && this.editing) { this.send('deleteSuggestion', url); } },
           notice:(message: string) => this.showNotice(message),
           startVoice:() => this.startVoiceSearch(),
@@ -3544,25 +4421,37 @@ struct PhoneBrowser {
   resumeCard(tab: PhoneTab) {
     Column({ space: 12 }) {
       Row() {
-        Text('继续浏览').fontSize(16).fontWeight(FontWeight.Medium).fontColor(this.colors.ink).layoutWeight(1)
-        Text('查看全部').fontSize(14).fontColor(this.colors.accent).padding(4).onClick(() => this.showTabs())
+        Text('继续使用此标签页').fontSize(14).lineHeight(20).fontWeight(FontWeight.Medium).fontColor(this.colors.subtle).layoutWeight(1)
+        Text('查看更多').fontSize(14).lineHeight(20).fontWeight(FontWeight.Medium).fontColor(this.colors.accent)
+          .responseRegion({ x: -8, y: -12, width: '130%', height: 44 }).onClick(() => this.openExtra('最近打开的标签页'))
       }.width('100%')
-      Row({ space: 16 }) {
-        Stack() {
+      Row({ space: 20 }) {
+        Stack({ alignContent: Alignment.BottomEnd }) {
           if (this.cardPreview(tab)) {
-            Image(this.cardPreview(tab)?.source).width('100%').height('100%').objectFit(ImageFit.Cover)
+            Image(this.cardPreview(tab)?.source).width(114).height(114).objectFit(ImageFit.Cover)
+              .borderRadius(12).margin(1)
+            Stack() {
+              PhoneSiteIcon({ url: tab.url, strip: true, diameter: 16, icons: this.icons,
+                fetch: (url: string) => this.send('favicon', url) })
+            }.width(24).height(24).borderRadius(4).backgroundColor(this.colors.module)
+              .margin({ right: 9, bottom: 9 })
           } else {
-            PhoneSiteIcon({ url: tab.url, diameter: 40, icons: this.icons, fetch: (url: string) => this.send('favicon', url) })
+            Stack() {
+              PhoneSiteIcon({ url: tab.url, diameter: 40, icons: this.icons,
+                fetch: (url: string) => this.send('favicon', url) })
+            }.width('100%').height('100%')
           }
-        }.width(106).height(106).borderRadius(12).clip(true).backgroundColor(this.colors.tile)
-        Column({ space: 6 }) {
-          Text(tab.title || this.host(tab.url)).fontSize(16).fontWeight(FontWeight.Medium).width('100%').maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis }).fontColor(this.colors.ink)
-          Text(this.host(tab.url)).fontSize(12).width('100%').maxLines(1).fontColor(this.colors.subtle)
-        }.layoutWeight(1)
+        }.width(116).height(116).borderRadius(12).clip(true).backgroundColor(this.colors.tile)
+        Column() {
+          Text(tab.title || this.host(tab.url)).fontSize(18).lineHeight(24).fontWeight(FontWeight.Medium)
+            .width('100%').maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis }).fontColor(this.colors.subtle)
+          Blank()
+          Text(this.host(tab.url)).fontSize(12).lineHeight(16).width('100%').maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).fontColor(this.colors.subtle).margin({ bottom: 2 })
+        }.height(116).layoutWeight(1)
       }.width('100%').onClick(() => this.action('select', String(tab.id)))
-    }.id('phoneNtpResume').width('100%').padding({ top: 16, bottom: 20, left: 20, right: 20 }).borderRadius(20)
-      .backgroundColor(this.colors.module).margin({ top: 12 })
+    }.id('phoneNtpResume').width('100%').padding({ top: 16, bottom: 20, left: 20, right: 20 }).borderRadius(24)
+      .backgroundColor(this.colors.module).margin({ top: 16 })
   }
 
   private watchBookmark(refresh: boolean = false): void {
@@ -3581,6 +4470,7 @@ struct PhoneBrowser {
 
   private openMenu(): void {
     if (this.privateMore) { this.clearPrivateSelection(); }
+    if (!this.tabSheet && !this.privateMode) { this.send('state'); }
     if (!this.tabSheet) { this.watchBookmark(true); }
     try { this.defaultBrowser = defaultAppMgr.isDefaultApplicationSync(defaultAppMgr.ApplicationType.BROWSER); } catch {}
     this.menuOpen = true;
@@ -3773,6 +4663,14 @@ struct PhoneBrowser {
       this.arkWebInitialized = true;
     }
     const page = new PhonePrivateTab(this.nextPrivateId++);
+    page.desktopForUrl = (address:string):boolean => {
+      if (!/^https?:\/\//i.test(address)) { return false; }
+      try {
+        const host = new url.URL(address).hostname.toLowerCase();
+        return this.privateDesktopHosts.get(host) ??
+          desktopForHost(this.siteSettings.find((item:SiteSetting) => item.key === 'desktop'),host,this.windowWidth);
+      } catch (_) { return false; }
+    };
     page.group = group;
     page.groupName = this.privateTabList().find((t: PhoneTab) => t.group === group)?.groupName;
     this.privatePages.set(page.id, page);
@@ -3788,6 +4686,7 @@ struct PhoneBrowser {
     this.endingPrivateSession = true;
     this.privateIds = [];
     this.privatePages.clear();
+    this.privateDesktopHosts.clear();
     this.activePrivate = -1;
     this.finishPrivateSession();
   }
@@ -3808,6 +4707,7 @@ struct PhoneBrowser {
     this.privateIds = this.privateIds.filter((key: number) => key !== id);
     this.cancelPrivateRepost(id);
     this.privatePages.delete(id);
+    if (!this.privatePages.size) { this.privateDesktopHosts.clear(); }
     if (this.activePrivate === id) {
       this.activePrivate = this.privateIds[Math.min(index, this.privateIds.length - 1)] ?? -1;
     }
@@ -3894,6 +4794,8 @@ struct PhoneBrowser {
     else if (command === 'findPrevious' || command === 'findNext') { controller.searchNext(command === 'findNext'); }
     else if (command === 'endFind') { controller.clearMatches(); }
     else if (command === 'desktopSite') {
+      const host = new url.URL(page.url).hostname.toLowerCase();
+      this.privateDesktopHosts.set(host, value === 'true');
       page.requestDesktopSite(value === 'true');
       this.presentPrivate();
     }
@@ -4015,6 +4917,53 @@ struct PhoneBrowser {
     if (this.canSearchHome(request)) { this.action('homeAI', JSON.stringify(request)); }
   }
 
+  // Chromium owns overscroll, cancellation, POST confirmation and the reload.
+  // Only its release acknowledgement starts the native loading animation.
+  private updateWebPull(distance: number = 0, reload: boolean = false): void {
+    clearTimeout(this.webRefreshTimer);
+    this.pullDistance = distance;
+    this.webRefreshing = reload;
+    if (!reload) { return; }
+    this.webRefreshSettled = false;
+    const minimum = 350;
+    this.webRefreshTimer = setTimeout(() => {
+      if (!this.loading) { this.updateWebPull(); return; }
+      // Navigation normally ends the animation. Bound it even for stalled pages.
+      this.webRefreshSettled = true;
+      this.webRefreshTimer = setTimeout(() => this.updateWebPull(), 10000 - minimum);
+    }, minimum);
+  }
+
+  private endHomePull(): void {
+    clearTimeout(this.homePullTimer);
+    this.homePullTab = -1;
+    this.homePullRequest = 0;
+    this.homePullLogo = 0;
+  }
+
+  private pullingHome(): boolean {
+    return this.activeId >= 0 && (this.homePullTab === this.activeId ||
+      (this.homePullLogo > 0 && this.homePullLogo === this.doodleRequest && this.doodleTab === this.activeId) ||
+      (this.homePullRequest > 0 && this.homePullRequest === this.discoverRequest && this.discoverTab === this.activeId));
+  }
+
+  private refreshHome(): void {
+    if (this.pullingHome() || !this.pageVisible || !this.showStartPage || this.activeId < 0 || this.privateMode ||
+        this.awaitingRestore || this.tabSheet || this.library || this.signinStage || this.editing) { return; }
+    // Like FeedSurfaceMediator.manualRefresh, only refresh an available stream.
+    // Keep local tiles usable without Discover, a network or a signed-in account.
+    this.endHomePull();
+    this.homePullTab = this.activeId;
+    this.homePullTimer = setTimeout(() => { this.homePullTab = -1; }, 350);
+    this.send('topsites');
+    this.refreshHomeTheme();
+    if (!this.selectedEngineId && !this.canShowDiscover()) { this.send('engines'); }
+    this.requestProviderLogo(true);
+    this.homePullLogo = this.doodleRequest;
+    this.requestDiscover(true);
+    this.homePullRequest = this.discoverRequest;
+  }
+
   private discoverChanged(): void {
     this.clearDiscover(false);
     this.invalidateHomePreviews();
@@ -4023,10 +4972,11 @@ struct PhoneBrowser {
 
   private cancelDiscover(): void {
     clearTimeout(this.discoverTimer);
-    if (!this.discoverRequest) { return; }
-    this.discoverRequest = 0;
-    this.send('discover', '0');
     this.discoverTab = -1;
+    if (this.discoverRequest) {
+      this.discoverRequest = 0;
+      this.send('discover', '0');
+    }
   }
 
   private clearDiscover(invalidate: boolean = true): void {
@@ -4040,60 +4990,117 @@ struct PhoneBrowser {
   }
 
   private canShowDiscover(): boolean {
-    return this.discoverEnabled && this.homeProvider.google && !!this.selectedEngineId &&
-      this.pageVisible && this.showStartPage && !this.privateMode && !this.awaitingRestore &&
-      this.activeId >= 0 && this.account.status !== 'loading';
+    return this.discoverEnabled && this.homeProvider.google && this.showStartPage &&
+      !this.privateMode && !this.awaitingRestore && this.activeId >= 0;
+  }
+
+  private canRequestDiscover(): boolean {
+    return this.canShowDiscover() && this.pageVisible && !this.tabSheet && !this.library && !this.signinStage;
   }
 
   private requestDiscover(force: boolean = false): void {
-    if (this.discoverRequest && this.discoverTab !== this.activeId) { this.cancelDiscover(); }
-    if (!this.canShowDiscover() || this.tabSheet || this.library || this.signinStage || this.discoverRequest ||
+    if (this.discoverTab >= 0 && this.discoverTab !== this.activeId) { this.cancelDiscover(); }
+    if (!this.canRequestDiscover() || this.discoverRequest ||
         ((!force || this.discoverStatus === 'throttled') && Date.now() < this.discoverNext)) { return; }
+    // The first state snapshot can race browser registration. Re-read missing
+    // local state once per tab, and let either reply resume the request.
+    if (!this.selectedEngineId || this.account.status === 'loading') {
+      if (this.discoverTab === this.activeId && !force) { return; }
+      this.discoverTab = this.activeId;
+      clearTimeout(this.discoverTimer);
+      if (force) { this.checkDiscoverContext(); }
+      else { this.discoverTimer = setTimeout(() => this.checkDiscoverContext(), 1000); }
+      return;
+    }
     clearTimeout(this.discoverTimer);
-    const request = ++nextDiscoverRequest;
-    this.discoverRequest = request;
+    this.discoverRetries = 0;
     this.discoverTab = this.activeId;
-    this.send('discover', request.toString());
+    this.discoverRequest = ++nextDiscoverRequest;
+    this.sendDiscover(this.discoverRequest);
+  }
+
+  private checkDiscoverContext(): void {
+    if (!this.canRequestDiscover() || this.discoverTab !== this.activeId) {
+      this.discoverTab = -1;
+      return;
+    }
+    this.discoverStatus = 'pending';
+    if (!this.selectedEngineId) { this.send('engines'); }
+    if (this.account.status === 'loading') { this.send('account'); }
+  }
+
+  private sendDiscover(request: number): void {
+    if (request !== this.discoverRequest) { return; }
+    if (!this.canRequestDiscover() || this.discoverTab !== this.activeId) {
+      this.cancelDiscover();
+      return;
+    }
+    // Arm before dispatch. Only an actual request or a scheduled retry owns
+    // the loading indicator, never a freshness or rate-limit timestamp.
     this.discoverTimer = setTimeout(() => {
       if (this.discoverRequest !== request) { return; }
-      this.send('discover', '0');
       this.receiveDiscover(request, [], 'network');
+      this.send('discover', '0');
     }, 23000);
+    try {
+      this.send('discover', request.toString());
+    } catch {
+      this.receiveDiscover(request, [], 'network');
+    }
   }
 
   private receiveDiscover(request: number, cards: DiscoverCard[], status: string = 'ok'): void {
     if (!request || request !== this.discoverRequest) { return; }
     clearTimeout(this.discoverTimer);
-    this.discoverRequest = 0;
-    if (!this.canShowDiscover() || this.discoverTab !== this.activeId) { return; }
-    this.discoverTab = -1;
-    // The NTP can appear before the initial navigation has committed.
-    if (status === 'pending' && this.discoverStatus !== 'pending') {
-      this.discoverStatus = 'pending';
-      this.discoverNext = Date.now() + 750;
-      this.discoverTimer = setTimeout(() => this.requestDiscover(true), 750);
+    if (!this.canShowDiscover() || !this.pageVisible || this.discoverTab !== this.activeId) {
+      this.discoverRequest = 0;
+      this.discoverTab = -1;
       return;
     }
+    // The visible NTP can precede the committed navigation. A cooldown alone
+    // never wakes an idle tab. Retry only this refresh, with distinct IDs.
+    if (status === 'pending' && this.discoverRetries < 3) {
+      const delay = 350 * Math.pow(2, this.discoverRetries++);
+      const retry = ++nextDiscoverRequest;
+      this.discoverRequest = retry;
+      if (this.homePullRequest === request) { this.homePullRequest = retry; }
+      this.discoverTimer = setTimeout(() => this.sendDiscover(retry), delay);
+      return;
+    }
+    this.discoverRequest = 0;
+    this.discoverTab = -1;
     this.discoverStatus = status;
-    const delay = cards.length || status === 'throttled' ? 900000 : status === 'pending' ? 1500 : 120000;
+    const delay = cards.length || status === 'throttled' ? 900000 : 120000;
     this.discoverNext = Date.now() + delay;
     if (this.discoverCards.length && ['pending', 'network', 'throttled'].includes(status)) { return; }
     this.discoverCards = cards;
     this.refreshHomePreview();
   }
 
-  private requestProviderLogo(): void {
+  private requestProviderLogo(force: boolean = false): void {
     if (!this.pageVisible || !this.showStartPage || this.privateMode || !this.homeProvider.hasLogo ||
-        !this.selectedEngineId || this.activeId < 0 || this.doodleTab === this.activeId) { return; }
+        !this.selectedEngineId || this.activeId < 0 ||
+        (this.doodleTab === this.activeId && (!force || this.doodleRequest > 0))) { return; }
     this.doodleTab = this.activeId;
-    if (this.doodle.light && Date.now() < this.doodleValidUntil) { return; }
-    this.animatedLogo = '';
-    this.doodle = {};
-    this.doodleRequest = ++nextDoodleRequest;
-    this.send('doodle', this.doodleRequest.toString());
+    // Revalidate on a manual pull without flashing back to the bundled logo.
+    if (this.doodle.light && Date.now() < this.doodleValidUntil) {
+      if (!force) { return; }
+    } else {
+      this.animatedLogo = '';
+      this.doodle = {};
+    }
+    const request = ++nextDoodleRequest;
+    this.doodleRequest = request;
+    clearTimeout(this.doodleTimer);
+    this.doodleTimer = setTimeout(() => this.receiveDoodle({ request: request, status: 'failed' }), 10000);
+    // Google already has a bundled logo while its Doodle is in flight.
+    if (!this.homeProvider.google && !this.doodle.light) { this.logoProgress.start(); }
+    this.send('doodle', request.toString());
   }
 
   private resetDoodle(): void {
+    clearTimeout(this.doodleTimer);
+    this.logoProgress.cancel();
     this.animatedLogo = '';
     this.doodleRequest = 0;
     this.doodleTab = -1;
@@ -4102,22 +5109,33 @@ struct PhoneBrowser {
   }
 
   private receiveDoodle(reply: DoodleReply): void {
-    if (!this.homeProvider.hasLogo || reply.request !== this.doodleRequest) { return; }
+    if (!this.homeProvider.hasLogo || !reply.request || reply.request !== this.doodleRequest) { return; }
+    if (reply.status === 'cached' && this.doodle.light && Date.now() < this.doodleValidUntil) { return; }
     if (reply.light || reply.status === 'empty') { this.animatedLogo = ''; }
-    if (reply.light) {
-      this.doodle = reply;
+    if (reply.light) { this.doodle = reply; }
+    // A fingerprint match refreshes the expiry without resending image bytes.
+    if (reply.light || (reply.status === 'unchanged' && this.doodle.light && reply.expires)) {
       this.doodleValidUntil = Math.min(Date.now() + 3600000, reply.expires || Number.MAX_SAFE_INTEGER);
     } else if (reply.status === 'empty') {
       this.doodle = {};
       this.doodleValidUntil = 0;
     }
-    if (reply.status !== 'cached') { this.doodleRequest = 0; }
-    if (reply.light || (!this.homeProvider.google && !this.doodle.light)) { this.refreshHomePreview(); }
+    if (reply.status !== 'cached') {
+      clearTimeout(this.doodleTimer);
+      this.doodleRequest = 0;
+    }
+    if (this.doodle.light) { this.logoProgress.finish(); }
+    else if (!this.doodleRequest) { this.logoProgress.cancel(); }
+    if (reply.light || reply.status === 'empty' || (!this.homeProvider.google && !this.doodle.light)) {
+      this.refreshHomePreview();
+    }
   }
 
   private changeModel(toPrivate: boolean, route: string, discardPrivate: boolean = false): void {
     if (toPrivate) { this.cancelDiscover(); this.clearSnackbars('tabs'); }
     if (toPrivate !== this.privateMode) {
+      this.resetToolbarSwipe();
+      this.resetImagePreview();
       if (this.leavePageFullscreen()) {
         if (this.privateMode) { this.endPrivateFullscreen(this.privateFullscreenTab); }
         this.setPageFullscreen(false);
@@ -4132,7 +5150,7 @@ struct PhoneBrowser {
     this.menuOpen = false;
     this.stopEditing();
     if (this.finding) { this.endFind(); }
-    this.pullDistance = 0;
+    this.updateWebPull();
     this.translationPhase = '';
     this.tabQuery = '';
     this.dismissPageAction();
@@ -4173,7 +5191,7 @@ struct PhoneBrowser {
   privateStartPage() {
     Column() {
       Blank().height(this.toolbarTop() + 56).flexGrow(0)
-      PhonePageScroll({ content: this.privateHomeContent.bind(this) })
+      PhonePageScroll({ content: this.privateHomeContent.bind(this), backToTop: this.tabCanReturnToTop() })
         .width('100%').layoutWeight(1)
     }.width('100%').height('100%').backgroundColor(this.colors.ntp)
   }
@@ -4329,6 +5347,13 @@ struct PhoneBrowser {
     }
   }
 
+  // Android computes the center-crop matrix from the full window. On
+  // tablets the FeedSurface starts below the system inset and tab strip,
+  // with the toolbar drawn over it. Phones keep the immersive origin.
+  private wallpaperTop(): number {
+    return this.largeScreen ? this.toolbarTop() : 0;
+  }
+
   @Builder
   homeWallpaper(source: string) {
     Image(source).id('phoneWallpaperImage').width('100%').height('100%').objectFit(ImageFit.Cover)
@@ -4359,13 +5384,22 @@ struct PhoneBrowser {
     return homeSearchWidth(this.largeScreen, this.windowWidth, this.ntpInset());
   }
 
-  private shortcutEdge(): number {
-    if (!this.largeScreen) { return 4; }
-    return homeTileEdge(homeSearchWidth(this.largeScreen, this.windowWidth, this.ntpInset()), this.shortcuts().length + 1);
+  private shortcutLayout(count: number = 0): HomeTileLayout {
+    const width = homeSearchWidth(this.largeScreen, this.windowWidth, this.ntpInset());
+    return homeTileLayout(this.largeScreen, this.landscape, this.windowWidth, this.windowHeight,
+      width, count);
+  }
+
+  private hasLogoArea(): boolean {
+    return this.homeProvider.google || !!this.doodle.light || (this.homeProvider.hasLogo && this.doodleRequest > 0);
+  }
+
+  private waitingForLogo(): boolean {
+    return this.showingLogoProgress || (!this.homeProvider.google && !this.doodle.light && this.doodleRequest > 0);
   }
 
   private ntpHeaderOpacity(): number {
-    if (!this.largeScreen || !(this.homeProvider.google || this.doodle.light)) { return 1; }
+    if (!this.largeScreen || !this.hasLogoArea()) { return 1; }
     const top = 56 + this.logoMargin() + this.ntpLogoHeight() + 20;
     return homeHeaderAlpha(this.ntpScrollY, top, this.stripHeight());
   }
@@ -4381,20 +5415,22 @@ struct PhoneBrowser {
   startPage() {
     Stack({alignContent: Alignment.Top}) {
       if (this.backgroundName || this.homeTheme.url) {
-        ForEach([this.homeWallpaperSource()], (source: string) => {
-          this.homeWallpaper(source)
-        }, (source: string) => source)
+        Stack({ alignContent: Alignment.Top }) {
+          Stack({ alignContent: Alignment.Top }) {
+            ForEach([this.homeWallpaperSource()], (source: string) => {
+              this.homeWallpaper(source)
+            }, (source: string) => source)
+          }.width('100%').height('100%').translate({ y: this.wallpaperTop() })
+        }.width('100%').height('100%').clip(true).hitTestBehavior(HitTestMode.None)
       }
       Column() {
         PhonePageScroll({ bar: BarState.Off, endInset: this.bottomInset, content: this.homeContent.bind(this),
-          scroller: this.ntpScroller, didScroll: () => {
+          scroller: this.ntpScroller, backToTop: this.tabCanReturnToTop(), didScroll: () => {
             // Avoid invalidating the header on every frame deep in Discover.
             this.ntpScrollY = Math.min(300, this.ntpScroller.currentOffset()?.yOffset ?? 0);
           },
-          refreshEnabled: this.discoverEnabled && this.homeProvider.google,
-          refreshing: this.discoverRequest > 0 && this.discoverNext > 0,
-          refresh: () => this.requestDiscover(true) })
-      }.id('phoneNtpSurface').onDisAppear(() => { this.ntpScrollY = 0; }).width('100%').height('100%').padding({ top: this.toolbarTop() + 56 })
+          refreshEnabled: true, refreshing: this.pullingHome(), refresh: () => this.refreshHome() })
+      }.id('phoneNtpSurface').onDisAppear(() => { this.ntpScrollY = 0; this.endHomePull(); }).width('100%').height('100%').padding({ top: this.toolbarTop() + 56 })
         .backgroundColor((this.backgroundName || this.homeTheme.url) ? Color.Transparent : this.ntpSurface())
       if (this.largeScreen && this.ntpInset() >= 72) {
         Button({type:ButtonType.Circle}) {
@@ -4467,24 +5503,69 @@ struct PhoneBrowser {
       .opacity(this.editing && !this.largeScreen ? 0 : this.ntpHeaderOpacity()).enabled(this.ntpHeaderOpacity() > 0)
   }
 
+  // Read window state inside the builder. A by-value layout argument can
+  // otherwise freeze the initial zero-size window across rotation or folding.
+  @Builder
+  shortcutRow() {
+    PhoneHomeCard({ scroller: this.shortcutScroller, overflow: this.shortcutLayout(this.shortcuts().length + 1).overflow }) {
+      Scroll(this.shortcutScroller) {
+        Row({ space: this.shortcutLayout().gap }) {
+          ForEach(this.shortcuts(), (site: FrequentSite) => {
+            Column({ space: 8 }) {
+              PhoneSiteIcon({ url: site.url, diameter: 48, tile: true, icons: this.icons,
+                fetch: (url: string) => this.send('favicon', url) })
+              Text(site.title || this.host(site.url)).fontSize(12).lineHeight(16).maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis }).fontColor(this.colors.subtle)
+            }.width(this.shortcutLayout().width).height(118).padding({ top: 24, left: this.shortcutLayout().inset, right: this.shortcutLayout().inset })
+              .onClick(() => this.action('open', site.url))
+              .bindContextMenu(this.shortcutMenu(site), ResponseType.LongPress,
+                { hapticFeedbackMode: HapticFeedbackMode.ENABLED })
+          }, (site: FrequentSite) => site.url)
+          Column({ space: 8 }) {
+            Stack() { this.icon(() => $r('app.media.phone_add'), 24) }
+              .width(48).height(48).borderRadius(24).backgroundColor(this.colors.tile)
+            Text('添加').fontSize(12).lineHeight(16).maxLines(1).fontColor(this.colors.subtle)
+          }.id('phoneNtpAddTile').width(this.shortcutLayout().width).height(118).padding({ top: 24 }).onClick(() => {
+            this.shortcutTitle = ''; this.shortcutUrl = ''; this.shortcutError = ''; this.addingShortcut = true;
+          })
+        }.padding({ left: this.shortcutLayout(this.shortcuts().length + 1).edge,
+          right: this.shortcutLayout(this.shortcuts().length + 1).edge })
+      }.id('phoneNtpTiles').scrollable(ScrollDirection.Horizontal).align(Alignment.Start).scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.None).width('100%').height(118).borderRadius(24).clip(true)
+        .backgroundColor(this.colors.module)
+        .margin({ top: this.homeProvider.aiLabel || (!this.hasLogoArea() && !this.largeScreen) ? 16 : 12 })
+    }
+  }
+
   @Builder
   homeContent() {
     Column() {
-      if (this.homeProvider.google || this.doodle.light) {
-        Image(this.providerLogo()).width('100%').height(this.ntpLogoHeight()).objectFit(ImageFit.Contain)
-          .margin({ top: this.logoMargin(), bottom: 20 })
-          .opacity(this.ntpHeaderOpacity()).enabled(this.ntpHeaderOpacity() > 0)
-          .accessibilityText(this.doodle.title || this.engine)
-          .focusable(!!this.doodle.url || !!this.doodle.animated)
-          .onError(() => { if (this.animatedLogo) { this.animatedLogo = ''; } })
-          .onClick(() => this.activateLogo())
-      } else {
-        Column().height(this.homeProvider.hasLogo && this.doodleRequest ?
-          this.logoMargin() + this.ntpLogoHeight() + 20 : 24)
-      }
-      // Share a single measurement across the primary NTP controls. Discover
-      // below can use a wider column without widening the resume card.
+      // One centered column keeps every module aligned when the window resizes.
       Column() {
+        if (this.hasLogoArea()) {
+          Stack() {
+            if (this.homeProvider.google || this.doodle.light) {
+              Image(this.providerLogo()).id('phoneNtpLogo').width('100%').height('100%').objectFit(ImageFit.Contain)
+                .opacity(this.showingLogoProgress ? 0 : 1)
+                .animation({ duration:400, curve:Curve.Linear, onFinish:() => {
+                  if (!this.homeProvider.google && this.doodle.light && !this.showingLogoProgress) {
+                    this.refreshHomePreview();
+                  }
+                } })
+                .enabled(!this.showingLogoProgress).accessibilityText(this.doodle.title || this.engine)
+                .focusable(!!this.doodle.url || !!this.doodle.animated)
+                .onError(() => { if (this.animatedLogo) { this.animatedLogo = ''; } })
+                .onClick(() => this.activateLogo())
+            }
+            if (this.showingLogoProgress) {
+              LoadingProgress().id('phoneNtpLogoLoading').width(48).height(48).color(this.colors.accent)
+                .hitTestBehavior(HitTestMode.None).accessibilityText('正在加载' + this.engine + '图标')
+            }
+          }.width('100%').height(this.ntpLogoHeight()).margin({ top: this.logoMargin(), bottom: 20 })
+            .opacity(this.ntpHeaderOpacity()).enabled(this.ntpHeaderOpacity() > 0)
+        } else {
+          Column().height(24)
+        }
         this.homeSearchBox()
         if (this.homeProvider.aiLabel) {
           Row({space: 8}) {
@@ -4493,49 +5574,28 @@ struct PhoneBrowser {
             this.homeAction($r('app.media.phone_menu_incognito'), '无痕模式', () => this.switchMode(true))
           }.id('phoneNtpActions').width('100%').margin({top: 8})
         }
-        if (this.visibleShortcuts) {
-          Scroll() {
-            Row({space:this.largeScreen ? 16 : 0}) {
-              ForEach(this.shortcuts(), (site: FrequentSite) => {
-                Column({ space: this.largeScreen ? 8 : 5 }) {
-                  PhoneSiteIcon({ url: site.url, diameter: this.largeScreen ? 48 : 46, tile: true, icons: this.icons, fetch: (url: string) => this.send('favicon', url) })
-                  Text(site.title || this.host(site.url)).fontSize(12).maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis }).fontColor(this.colors.subtle)
-                }.width(this.largeScreen ? 64 : 77).height(100).padding({ top: 16, left: 4, right: 4 }).onClick(() => this.action('open', site.url))
-                  .bindContextMenu(this.shortcutMenu(site), ResponseType.LongPress)
-
-              }, (site: FrequentSite) => site.url)
-              Column({ space: this.largeScreen ? 8 : 5 }) {
-                Stack() { this.icon(() => $r('app.media.phone_add'), 24) }
-                  .width(this.largeScreen ? 48 : 46).height(this.largeScreen ? 48 : 46).borderRadius(this.largeScreen ? 24 : 12)
-                  .backgroundColor(this.colors.tile)
-                Text('添加').fontSize(12).fontColor(this.colors.subtle)
-              }.width(this.largeScreen ? 64 : 77).height(100).padding({ top: 16 }).onClick(() => {
-                this.shortcutTitle = ''; this.shortcutUrl = ''; this.shortcutError = ''; this.addingShortcut = true;
-              })
-            }.padding({ left: this.shortcutEdge(), right: this.shortcutEdge() })
-          }.id('phoneNtpTiles').scrollable(ScrollDirection.Horizontal).align(Alignment.Start).scrollBar(BarState.Off)
-            .width('100%').height(118).borderRadius(24).clip(true).margin({ top: 12 })
-            .backgroundColor(this.colors.module)
+        if (this.visibleShortcuts && this.windowWidth > 0 && this.windowHeight > 0) {
+          this.shortcutRow()
         }
         if (this.cardsVisible && this.showResume) {
           ForEach(this.tabs.filter((tab: PhoneTab) => tab.id === this.lastWebTab && /^https?:/.test(tab.url)),
-            (tab: PhoneTab) => { this.resumeCard(tab) }, (tab: PhoneTab) => tab.id + tab.url)
+            (tab: PhoneTab) => {
+              PhoneHomeCard() { this.resumeCard(tab) }
+            }, (tab: PhoneTab) => tab.id + tab.url)
         }
-      }.id('phoneNtpPrimary').width(this.ntpSearchWidth())
-      if (this.discoverEnabled && this.homeProvider.google && !this.privateMode) {
-        PhoneDiscover({ cards: this.discoverCards, status: this.discoverStatus,
-          twoColumns: twoColumnFeed(this.largeScreen, this.windowWidth),
-          loading: this.discoverRequest > 0 || !this.discoverNext,
-          icons: this.icons, fetchIcon: (url: string) => this.send('favicon', url),
-          refresh: () => this.requestDiscover(true),
-          manage: () => { this.openExtra('自定义新标签页'); this.themePane = 'feed'; },
-          share: (card: DiscoverCard) => { this.showSystemShare(card.url, card.title); },
-          open: (url: string, newTab: boolean) => {
-            if (!this.privateMode && this.showStartPage) { this.action(newTab ? 'new' : 'open', url); }
-          } })
-          .onAppear(() => this.requestDiscover())
-      }
+        if (this.canShowDiscover() && (this.discoverRequest > 0 || this.discoverStatus !== '')) {
+          PhoneDiscover({ cards: this.discoverCards, status: this.discoverStatus,
+            twoColumns: twoColumnFeed(this.largeScreen, this.windowWidth),
+            loading: this.discoverRequest > 0,
+            icons: this.icons, fetchIcon: (url: string) => this.send('favicon', url),
+            refresh: () => this.requestDiscover(true),
+            manage: () => { this.openExtra('自定义新标签页'); this.themePane = 'feed'; },
+            share: (card: DiscoverCard) => { this.showSystemShare(card.url, card.title); },
+            open: (url: string, newTab: boolean) => {
+              if (!this.privateMode && this.showStartPage) { this.action(newTab ? 'new' : 'open', url); }
+            } })
+        }
+      }.id('phoneNtpPrimary').width(this.ntpSearchWidth()).onAppear(() => this.requestDiscover())
     }.id('phoneNtpContent').width('100%').alignItems(HorizontalAlign.Center)
       .translate({y:this.editing && !this.largeScreen && this.fromHomeSearch ?
         -Math.max(0, this.searchOriginY() - 56 + (this.homeProvider.aiLabel ? 72 : 64)) : 0})
@@ -4588,6 +5648,7 @@ struct PhoneBrowser {
     const tile = this.dragTiles()[index];
     this.draggedTileId = -1;
     if (!tile || this.tabQuery || this.choosingTabs) { return; }
+    phoneHaptic();
     this.draggedTileId = tile.id;
     this.dragPrivate = this.hubPrivate;
     this.dragGroup = this.groupId;
@@ -5037,7 +6098,7 @@ struct PhoneBrowser {
 
   private exitDeletion(): void {
     if (this.quickDelete) { this.quickDelete = false; this.requestDiscover(); }
-    else if (this.library === 'settings' && this.settingsPane === '删除浏览数据') { this.settingsNav.pop(); }
+    else if (this.library === 'settings' && this.currentSettingsPage() === '删除浏览数据') { this.settingsNav.pop(); }
     else { this.exitSecondary(); }
   }
 
@@ -5516,7 +6577,7 @@ struct PhoneBrowser {
               }, (rule: SiteSetting) => rule.key + rule.enabled)
             }.width('100%')
           }
-        }.constraintSize({maxHeight: '60%'})
+        }.width('100%').height(this.windowHeight / 2)
       } else if (pane === 'Cookie 和网站数据') {
         this.settingToggle('允许第三方 Cookie', () => !!this.siteDetails.thirdPartyCookies, () => !!this.siteDetails.canEditCookies, (on: boolean) => this.send('pageSettings', JSON.stringify({origin: this.siteOrigin, thirdPartyCookies: on})))
         if (this.siteDetails.allowedSites !== undefined) {
@@ -5536,10 +6597,22 @@ struct PhoneBrowser {
 
   @Builder
   savedBookmarkSheet() {
-    PhoneMessageBanner({ messageKey: this.savedBookmark.id || '', horizontalOnly: true,
-      dismiss: () => { this.bookmarkSheet = false; }, hold: (held: boolean) => this.holdBookmarkSheet(held) }) {
-      this.savedBookmarkCard()
-    }
+    // Anchor the surface to the edge-to-edge page. Only the card contents
+    // need clearance above the gesture indicator when the keyboard is down.
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column() {
+        PhoneMessageBanner({ messageKey: this.savedBookmark.id || '', atBottom: true,
+          dismiss: () => { this.bookmarkSheet = false; }, hold: (held: boolean) => this.holdBookmarkSheet(held) }) {
+          Column() {
+            this.savedBookmarkCard()
+          }.width('100%').padding({ bottom: Math.max(0, this.bottomInset - this.getUIContext().px2vp(this.keyboardHeight)) })
+            .backgroundColor(this.colors.bookmarkSurface).borderRadius({ topLeft: 28, topRight: 28 })
+            .shadow(ShadowStyle.OUTER_DEFAULT_SM)
+        }
+      }.width(this.fullToolbar() ? 480 : this.windowWidth > 680 ? 600 : '100%')
+        .margin({ bottom: this.getUIContext().px2vp(this.keyboardHeight) })
+        .transition(TransitionEffect.translate({ y: '100%' }).animation({ curve: settingsPageSpring }))
+    }.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
   }
 
   @Builder
@@ -5657,12 +6730,6 @@ struct PhoneBrowser {
         }.edgeEffect(EdgeEffect.None).width('100%').layoutWeight(1).contentEndOffset(this.bottomInset)
       }
     }.width('100%').height('100%')
-  }
-
-  @Builder
-  settingsGroup(label: string) {
-    Text(label).width('100%').fontSize(14).fontWeight(FontWeight.Medium)
-      .padding({ left: 32, right: 16, top: 16, bottom: 8 }).fontColor(this.colors.subtle)
   }
 
   private selectedSigninAccount(): PhoneSigninAccount {
@@ -6000,10 +7067,8 @@ struct PhoneBrowser {
         }.layoutWeight(1)
         if (!service && this.syncProblem) { this.syncErrorIcon($r('app.media.phone_account_error')) }
       }.width('100%')
-    }.id(service ? 'phoneGoogleServices' : 'phoneAccountSettings').width('calc(100% - 32vp)').height(service ? 68 : 80).padding({ left: 16, right: 16 })
-      .backgroundColor(this.colors.module).margin({ top: 1, bottom: 1 })
-      .borderRadius({ topLeft: service ? 4 : 16, topRight: service ? 4 : 16,
-        bottomLeft: service ? 16 : 4, bottomRight: service ? 16 : 4 })
+    }.id(service ? 'phoneGoogleServices' : 'phoneAccountSettings').width('100%').height(service ? 68 : 80).padding({ left: 16, right: 16 })
+      .backgroundColor(this.colors.module).borderRadius(4)
       .onClick(() => {
         if (!this.selectSettingsCategory()) { return; }
         if (service) {
@@ -6018,15 +7083,17 @@ struct PhoneBrowser {
   servicesPage() {
     PhonePageScroll({ endInset: this.bottomInset }) {
       Column() {
-        PreferenceSwitch({ label: '允许登录 Chromium', detail: this.account.email ? '如需关闭，请先退出 Chromium。' : (this.account.allowRestart ? '重启 Chromium 后生效' : ''),
-          isOn: !!this.account.allowNext, available: !!this.account.allowEditable,
-          change: (on: boolean) => this.setGoogleOption('allowSignin', on, true) })
-        PreferenceSwitch({ label: '改善搜索和浏览体验', detail: '向 Google 发送您访问的网页的网址',
-          isOn: !!this.account.improve, available: !!this.account.improveEditable,
-          change: (on: boolean) => this.setGoogleOption('improve', on, true) })
-        PreferenceSwitch({ label: '改善搜索建议', detail: '将您在地址栏中输入的内容发送给默认搜索引擎',
-          isOn: !!this.account.suggest, available: !!this.account.suggestEditable,
-          change: (on: boolean) => this.setGoogleOption('suggest', on, true) })
+        PreferenceGroup() {
+          PreferenceSwitch({ label: '允许登录 Chromium', detail: this.account.email ? '如需关闭，请先退出 Chromium。' : (this.account.allowRestart ? '重启 Chromium 后生效' : ''),
+            isOn: !!this.account.allowNext, available: !!this.account.allowEditable,
+            change: (on: boolean) => this.setGoogleOption('allowSignin', on, true) })
+          PreferenceSwitch({ label: '改善搜索和浏览体验', detail: '向 Google 发送您访问的网页的网址',
+            isOn: !!this.account.improve, available: !!this.account.improveEditable,
+            change: (on: boolean) => this.setGoogleOption('improve', on, true) })
+          PreferenceSwitch({ label: '改善搜索建议', detail: '将您在地址栏中输入的内容发送给默认搜索引擎',
+            isOn: !!this.account.suggest, available: !!this.account.suggestEditable,
+            change: (on: boolean) => this.setGoogleOption('suggest', on, true) })
+        }
       }.width('100%').padding({ top: 8, bottom: 16 })
     }
   }
@@ -6100,39 +7167,45 @@ struct PhoneBrowser {
         if (this.syncProblem) {
           this.syncErrorSurface(false)
         } else if (this.account.status !== 'active' || this.account.offerSync) {
-          PreferenceRow({ label: syncStatus.get(this.account.status) || '同步', summary: this.account.status === 'reauth' ?
-            '重新登录' : (this.account.offerSync ? '开启同步' : ''),
-            open: () => {
-              if (this.account.status === 'reauth' || this.account.offerSync) { this.signIn(); }
-              else if (this.account.status === 'passphrase') { this.pushSetting('加密'); }
-            } })
+          PreferenceGroup() {
+            PreferenceRow({ label: syncStatus.get(this.account.status) || '同步', summary: this.account.status === 'reauth' ?
+              '重新登录' : (this.account.offerSync ? '开启同步' : ''),
+              open: () => {
+                if (this.account.status === 'reauth' || this.account.offerSync) { this.signIn(); }
+                else if (this.account.status === 'passphrase') { this.pushSetting('加密'); }
+              } })
+          }
         }
         if (this.account.types.length) {
-          this.settingsGroup('保存在 Google 账号中的数据')
-          if (this.account.full) {
-            PreferenceSwitch({ label: '同步所有内容', isOn: this.account.all,
-              change: (on: boolean) => this.setGoogleOption('all', on, false) })
+          PreferenceHeading({ label: '保存在 Google 账号中的数据' })
+          PreferenceGroup() {
+            if (this.account.full) {
+              PreferenceSwitch({ label: '同步所有内容', isOn: this.account.all,
+                change: (on: boolean) => this.setGoogleOption('all', on, false) })
+            }
+            ForEach(this.orderedSyncTypes(), (item: SyncTypeRow) => {
+              PreferenceSwitch({ label: syncNames.get(item.key) || item.key,
+                detail: item.key === 'passwords' && item.on ?
+                  passkeySyncSummary(this.account.passkeySync, this.account.passkeyReady) : '',
+                isOn: item.on, available: item.editable,
+                change: (on: boolean) => this.setGoogleOption(item.key, on, false) })
+            }, (item: SyncTypeRow) => item.key + String(item.on) + String(item.editable) +
+              (item.key === 'passwords' ? (this.account.passkeySync || '') + String(this.account.passkeyReady) : ''))
           }
-          ForEach(this.orderedSyncTypes(), (item: SyncTypeRow) => {
-            PreferenceSwitch({ label: syncNames.get(item.key) || item.key,
-              detail: item.key === 'passwords' && item.on ?
-                passkeySyncSummary(this.account.passkeySync, this.account.passkeyReady) : '',
-              isOn: item.on, available: item.editable,
-              change: (on: boolean) => this.setGoogleOption(item.key, on, false) })
-          }, (item: SyncTypeRow) => item.key + String(item.on) + String(item.editable) +
-            (item.key === 'passwords' ? (this.account.passkeySync || '') + String(this.account.passkeyReady) : ''))
         }
-        this.settingsGroup('高级设置')
-        PreferenceRow({ label: '个性化 Google 服务', last: false,
-          open: () => { this.pushSetting('个性化 Google 服务'); } })
-        PreferenceRow({ label: '加密', first: false, last: false,
-          open: () => { this.pushSetting('加密'); } })
-        PreferenceRow({ label: '查看保存在账号中的数据', first: false, last: false,
-          open: () => this.googleLink('https://www.google.com/settings/chrome/sync') })
-        PreferenceRow({ label: '管理您的 Google 账号', first: false,
-          open: () => this.googleLink('https://myaccount.google.com/') })
-        if (this.account.canSignout) {
-          PreferenceRow({ label: '退出登录', open: () => this.confirmSignout(this.account.revision) })
+        PreferenceHeading({ label: '高级设置' })
+        PreferenceGroup() {
+          PreferenceRow({ label: '个性化 Google 服务',
+            open: () => { this.pushSetting('个性化 Google 服务'); } })
+          PreferenceRow({ label: '加密',
+            open: () => { this.pushSetting('加密'); } })
+          PreferenceRow({ label: '查看保存在账号中的数据',
+            open: () => this.googleLink('https://www.google.com/settings/chrome/sync') })
+          PreferenceRow({ label: '管理您的 Google 账号',
+            open: () => this.googleLink('https://myaccount.google.com/') })
+          if (this.account.canSignout) {
+            PreferenceRow({ label: '退出登录', open: () => this.confirmSignout(this.account.revision) })
+          }
         }
       }.width('100%').padding({ top: 16, bottom: 24 })
     }
@@ -6171,24 +7244,26 @@ struct PhoneBrowser {
       Column({ space: 12 }) {
         Text(this.account.canDecrypt ? '输入同步密码短语' : (this.account.encryptionKnown ?
           (this.account.passphrase ? '已使用您的同步密码短语加密' : '通过 Google 账号加密同步数据') : '等待同步服务连接'))
-          .width('100%').fontSize(18).fontColor(this.colors.ink)
+          .width('calc(100% - 64vp)').fontSize(18).fontColor(this.colors.ink)
         if (this.account.canDecrypt || this.creatingPhrase) {
           Text(this.creatingPhrase ? '请记住此密码短语。在其他设备上读取同步数据时需要输入它，Google 无法帮您找回。' :
-            '输入您为同步数据设置的密码短语。').width('100%').fontSize(14).fontColor(this.colors.subtle)
-          TextInput({ text: this.phrase, placeholder: '同步密码短语' }).type(InputType.Password)
+            '输入您为同步数据设置的密码短语。').width('calc(100% - 64vp)').fontSize(14).fontColor(this.colors.subtle)
+          TextInput({ text: this.phrase, placeholder: '同步密码短语' }).type(InputType.Password).width('calc(100% - 32vp)')
             .enableAutoFill(false).onChange((v: string) => { this.phrase = v; this.phraseError = ''; })
           if (this.creatingPhrase) {
-            TextInput({ text: this.confirmPhrase, placeholder: '确认密码短语' }).type(InputType.Password)
+            TextInput({ text: this.confirmPhrase, placeholder: '确认密码短语' }).type(InputType.Password).width('calc(100% - 32vp)')
               .enableAutoFill(false).onChange((v: string) => { this.confirmPhrase = v; this.phraseError = ''; })
           }
           Button(this.creatingPhrase ? '使用此密码短语加密' : '解锁同步数据').enabled(!!this.phrase)
             .fontColor(this.colors.onSelected).backgroundColor(this.colors.accent).onClick(() => this.submitPhrase())
         } else if (this.account.canEncrypt) {
-          PreferenceRow({ label: '使用您自己的同步密码短语',
-            open: () => { this.creatingPhrase = true; this.phraseError = ''; } })
+          PreferenceGroup() {
+            PreferenceRow({ label: '使用您自己的同步密码短语',
+              open: () => { this.creatingPhrase = true; this.phraseError = ''; } })
+          }
         }
-        if (this.phraseError) { Text(this.phraseError).fontSize(14).width('100%').fontColor(this.colors.ink) }
-      }.padding(20).width('100%')
+        if (this.phraseError) { Text(this.phraseError).fontSize(14).width('calc(100% - 64vp)').fontColor(this.colors.ink) }
+      }.padding({ top: 16, bottom: 16 }).width('100%')
     }
   }
 
@@ -6200,9 +7275,10 @@ struct PhoneBrowser {
 
   // Selecting a different category on the left replaces the detail path. Links
   // inside a detail page still push onto the same stack, including after a fold.
-  private selectSettingsCategory(): boolean {
+  private selectSettingsCategory(fromSearch: boolean = false): boolean {
     if (!splitSettings(this.windowWidth)) { return true; }
-    if (this.settingsPane !== '隐私指南' && this.consumeSettingsBack()) { return false; }
+    if (this.currentSettingsPage() !== '隐私指南' && this.consumeSettingsBack()) { return false; }
+    if (this.searchingSettings && !fromSearch) { this.closeSettingsSearch(); }
     this.settingsNav.clear(false);
     return true;
   }
@@ -6248,7 +7324,13 @@ struct PhoneBrowser {
     return this.passkeyPlatform === 'ready' ? '保存到鸿蒙系统，使用设备身份验证登录' : '正在检查设备…';
   }
 
-  private openPreference(name: string): void {
+  private passkeyGoogleDetail(): string {
+    return this.passkeyGoogle ? '通过 Google 账号在设备间同步' :
+      (!this.passkeyProvider ? '正在检查账号…' : !this.account.email ? '请先登录 Google 账号' :
+        this.account.passkeySync === 'off' ? '请先开启“密码和通行密钥”同步' : '当前无法保存到 Google 账号');
+  }
+
+  private openPreference(name: string, match: string = ''): void {
     if (name === '通行密钥' || name === '自动填充和密码') {
       this.readPasskeySettings();
     }
@@ -6273,7 +7355,11 @@ struct PhoneBrowser {
     if (name === '删除浏览数据') { this.advancedDeletion(6); return; }
     if (name === '通知') { this.openNotificationSettings(); return; }
     if (name === '网站设置') { this.send('siteSettings'); }
-    if (name === '所有网站') { this.siteData = []; this.readSites(); }
+    if (name === '缩放') {
+      this.siteZooms = [];
+      this.send('siteSettings', JSON.stringify({rulesFor:'zoom'}));
+    }
+    if (name === '所有网站' || name === '已存储的数据') { this.siteData = []; this.readSites(); }
     if (name === '隐私指南') { this.guideStep = 0; }
     if (name === '隐私与安全') {
       new DeviceUserAuthAdapter().checkScreenLockAvailable((ok:boolean) => { this.screenLockAvailable = ok; });
@@ -6281,11 +7367,10 @@ struct PhoneBrowser {
     if (name === '第三方 Cookie' || name.startsWith('site/')) {
       this.rulesFor = name === '第三方 Cookie' ? 'cookies' : name.substring(5);
       this.siteRules = [];
-      this.rulesTruncated = false;
       this.send('siteSettings', JSON.stringify({rulesFor:this.rulesFor}));
     }
     if (name === '搜索引擎') { this.send('engines'); }
-    this.pushSetting(name);
+    this.pushSetting(name, true, match);
   }
 
   private prefSummary(name: string): string {
@@ -6299,28 +7384,90 @@ struct PhoneBrowser {
     return '';
   }
 
-  private settingsMatches(): string[] {
-    const query = this.settingsQuery.trim().toLowerCase();
-    const names = settingsIndex.filter((name: string) => (!this.largeScreen || name !== '地址栏') &&
-      (name !== '使用安全 DNS' || this.privacy.dnsMode !== undefined) &&
-      (name !== '在使用不安全的连接前询问' || this.privacy.httpsMode !== undefined) &&
-      (name !== '第三方 Cookie' || this.privacy.blockThirdParty !== undefined) &&
-      (!name.includes('预加载') || this.privacy.preload !== undefined) &&
-      (name !== '通用退出机制' || this.preferences.some((value:SiteSetting) => value.key === 'optOut')) &&
-      name.toLowerCase().includes(query));
-    return names.concat(this.siteSettings.filter((item:SiteSetting) =>
-      (siteLabels.get(item.key) || '').toLowerCase().includes(query)).map((item:SiteSetting) => 'site/' + item.key));
+  private settingsMatches(): SettingsGroup[] {
+    if (!this.settingsQuery.trim()) { return []; }
+    return searchSettings(this.settingsQuery, {
+      largeScreen: this.largeScreen, showHome: this.showHome, signedIn: !!this.account.email,
+      canSignout: !!this.account.canSignout, canEncrypt: !!this.account.canEncrypt, syncAll: this.account.full,
+      syncTypes: this.orderedSyncTypes().map((item: SyncTypeRow) => syncNames.get(item.key) || item.key),
+      languageEditable: this.languageEditable, hasTranslateTarget: !!this.translateTarget,
+      passkeyCustom: this.passkeyCustom, googleVerification: this.passkeyGoogle ? this.googleUvState : '',
+      protectionLevel: this.protectionLevel, privacy: this.privacy, preferences: this.preferences,
+      systemPasskeyDetail: this.passkeySystemDetail(), googlePasskeyDetail: this.passkeyGoogleDetail(),
+      biometrics: this.googleBiometricAvailable,
+      sites: this.siteSettings, summary: (page: string) => this.prefSummary(page)
+    });
+  }
+
+  private openSettingsSearch(): void {
+    if (this.searchingSettings) { return; }
+    this.settingsQuery = '';
+    // Animate the same capsule and app bar bounds in both directions.
+    this.getUIContext().animateTo({ curve: settingsPageSpring }, () => { this.searchingSettings = true; });
+    // These conditional subpages otherwise only load after their first visit.
+    this.send('phoneLanguages');
+    this.readPasskeySettings();
+  }
+
+  private closeSettingsSearch(): void {
+    if (!this.searchingSettings) { return; }
+    this.getUIContext().getFocusController().clearFocus();
+    this.getUIContext().animateTo({ curve: settingsPageSpring, onFinish: () => {
+      // Don't flash the empty state on the way out or erase a re-opened query.
+      if (!this.searchingSettings) { this.settingsQuery = ''; }
+    } }, () => { this.searchingSettings = false; });
+  }
+
+  private openSettingsResult(page: string, title: string = ''): void {
+    this.getUIContext().getFocusController().clearFocus();
+    if (!this.selectSettingsCategory(true)) { return; }
+    if (page === '帮助和反馈') { this.openExtra(page); return; }
+    this.openPreference(page, title);
+  }
+
+  @Builder
+  settingsSearchBox() {
+    Button({ type: ButtonType.Capsule }) {
+      Row({ space: 16 }) {
+        Image($r('app.media.phone_search')).width(24).height(24).fillColor(this.colors.ink)
+        Text('搜索设置').fontSize(16).fontColor(this.colors.ink).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+      }.width('100%')
+    }.id('phoneSettingsSearchBox').height(48).width('100%').padding({ left: 16, right: 16 })
+      .backgroundColor(Color.Transparent).accessibilityText('搜索设置').transition(fadeSurface())
+      .onClick(() => this.openSettingsSearch())
+  }
+
+  @Builder
+  settingsSearchInput() {
+    Row() {
+      PhoneActionButton({ source: $r('app.media.phone_back'), label: '返回', activate: () => this.closeSettingsSearch() })
+      TextInput({ text: this.settingsQuery, placeholder: '搜索设置' }).id('phoneSettingsSearch')
+        .height(48).layoutWeight(1).backgroundColor(Color.Transparent).padding({ left: 8, right: 8 })
+        .fontSize(16).fontColor(this.colors.ink).placeholderColor(this.colors.subtle)
+        .enterKeyType(EnterKeyType.Search).enableAutoFill(false)
+        .onChange((value: string) => { this.settingsQuery = value; })
+        .onAppear(() => { this.getUIContext().getFocusController().requestFocus('phoneSettingsSearch'); })
+      if (this.settingsQuery) {
+        PhoneActionButton({ source: $r('app.media.phone_close'), label: '清空搜索查询', activate: () => {
+          this.settingsQuery = '';
+          this.getUIContext().getFocusController().requestFocus('phoneSettingsSearch');
+        } })
+      }
+    }.height(48).width('100%').transition(fadeSurface())
   }
 
   @Builder
   preferencesList(items: () => string[], category: boolean = false) {
-    ForEach(items(), (name: string, i: number) => {
-      PreferenceRow({ label: name.startsWith('site/') ? siteLabels.get(name.substring(5)) || name : name,
-        summary: this.prefSummary(name), first: i === 0, last: i === items().length - 1,
-        open: () => {
-          if (!category || this.selectSettingsCategory()) { this.openPreference(name); }
-        } })
-    }, (name: string) => name)
+    PreferenceGroup() {
+      ForEach(items(), (name: string) => {
+        PreferenceRow({ label: name.startsWith('site/') ? siteLabels.get(name.substring(5)) || name : name,
+          summary: this.prefSummary(name),
+          open: () => {
+            if (!category || this.selectSettingsCategory()) { this.openPreference(name); }
+          } })
+      }, (name: string) => name)
+    }
   }
 
   @Builder
@@ -6334,6 +7481,13 @@ struct PhoneBrowser {
           this.send('phonePreferences', JSON.stringify(change));
         } })
     }, (pref: SiteSetting) => pref.key + ':' + pref.enabled + ':' + pref.editable)
+  }
+
+  private openAppPermissions(): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    context.startAbility({bundleName:'com.huawei.hmos.settings',abilityName:'com.huawei.hmos.settings.MainAbility',
+      uri:'application_info_entry',parameters:{pushParams:context.abilityInfo.bundleName}})
+      .catch(() => { this.showNotice('无法打开系统权限设置'); });
   }
 
   private openNotificationSettings(): void {
@@ -6364,28 +7518,28 @@ struct PhoneBrowser {
 
   @Builder
   engineChoices(items: () => SearchEngine[]) {
-    ForEach(items(), (item: SearchEngine, index: number) => {
-      Row({space:16}) {
-        if (item.google) {
-          Image($r('app.media.phone_google_g')).width(24).height(24).accessibilityLevel('no')
-        } else {
-          PhoneSiteIcon({url:item.site || '',diameter:24,icons:this.icons,fetch:(url: string) => this.send('favicon', url)})
-        }
-        Column({space:3}) {
-          Text(item.title).fontSize(16).width('100%').fontColor(this.colors.ink)
-          if (item.keyword) { Text(item.keyword).fontSize(14).width('100%').fontColor(this.colors.subtle) }
-        }.layoutWeight(1)
-        Radio({value:item.id,group:'engine'}).checked(item.id === this.selectedEngineId)
-          .radioStyle({checkedBackgroundColor:this.colors.accent})
-          .hitTestBehavior(HitTestMode.None).focusable(false).accessibilityLevel('no')
-      }.width('calc(100% - 32vp)').constraintSize({minHeight:64}).padding({top:12,bottom:12,left:16,right:16})
-        .margin({top:1,bottom:1}).backgroundColor(this.colors.module)
-        .borderRadius({topLeft:index === 0 ? 16 : 4,topRight:index === 0 ? 16 : 4,
-          bottomLeft:index === items().length - 1 ? 16 : 4,bottomRight:index === items().length - 1 ? 16 : 4})
-        .accessibilityGroup(true).focusable(true).accessibilityRole(AccessibilityRoleType.RADIO)
-        .accessibilityText(item.title).accessibilityChecked(item.id === this.selectedEngineId)
-        .onClick(() => { if (item.id !== this.selectedEngineId) { this.send('setEngine', item.id); } })
-    }, (item: SearchEngine) => item.id)
+    PreferenceGroup() {
+      ForEach(items(), (item: SearchEngine) => {
+        Row({space:16}) {
+          if (item.google) {
+            Image($r('app.media.phone_google_g')).width(24).height(24).accessibilityLevel('no')
+          } else {
+            PhoneSiteIcon({url:item.site || '',diameter:24,icons:this.icons,fetch:(url: string) => this.send('favicon', url)})
+          }
+          Column({space:3}) {
+            Text(item.title).fontSize(16).width('100%').fontColor(this.colors.ink)
+            if (item.keyword) { Text(item.keyword).fontSize(14).width('100%').fontColor(this.colors.subtle) }
+          }.layoutWeight(1)
+          Radio({value:item.id,group:'engine'}).checked(item.id === this.selectedEngineId)
+            .radioStyle({checkedBackgroundColor:this.colors.accent})
+            .hitTestBehavior(HitTestMode.None).focusable(false).accessibilityLevel('no')
+        }.width('100%').constraintSize({minHeight:64}).padding({top:12,bottom:12,left:16,right:16})
+          .backgroundColor(this.colors.module).borderRadius(4)
+          .accessibilityGroup(true).focusable(true).accessibilityRole(AccessibilityRoleType.RADIO)
+          .accessibilityText(item.title).accessibilityChecked(item.id === this.selectedEngineId)
+          .onClick(() => { if (item.id !== this.selectedEngineId) { this.send('setEngine', item.id); } })
+      }, (item: SearchEngine) => item.id)
+    }
   }
 
   private commitHomepage(): boolean {
@@ -6404,11 +7558,13 @@ struct PhoneBrowser {
 
   @Builder
   homeSettings() {
-    PreferenceSwitch({ label: this.showHome ? '已启用' : '关闭',
-      isOn: this.showHome,
-      change: (on: boolean) => { this.showHome = on; } })
+    PreferenceGroup() {
+      PreferenceSwitch({ label: this.showHome ? '已启用' : '关闭',
+        isOn: this.showHome,
+        change: (on: boolean) => { this.showHome = on; } })
+    }
     if (this.showHome) {
-      this.settingsGroup('打开此网页')
+      PreferenceHeading({ label: '打开此网页' })
       PreferenceRadio({ label: 'Chromium 首页', value: 'newtab', group: 'homepage',
         isSelected: !this.useCustomHome,
         choose: () => { this.useCustomHome = false; this.homeInvalid = false; } })
@@ -6463,7 +7619,7 @@ struct PhoneBrowser {
 
   @Builder
   zoomSettings() {
-    this.settingsGroup('默认缩放设置')
+    PreferenceHeading({ label: '默认缩放设置' })
     this.settingsNote('在您访问的所有网站上放大或缩小文字和图片')
     Row({space:8}) {
       Text('−').fontSize(20).accessibilityLevel('no').fontColor(this.colors.subtle)
@@ -6477,14 +7633,18 @@ struct PhoneBrowser {
         })
       Text(this.zoom + '%').fontSize(14).fontColor(this.colors.ink)
     }.width('100%').padding({left:32,right:32}).height(56)
-    this.settingsGroup('预览')
-    Column({space:6}) {
-      Text('绿野仙踪').width('100%').fontSize(18 * this.zoom / 100).fontColor(this.colors.ink).fontWeight(FontWeight.Medium)
-      Text('第 11 章：奥兹国神奇的翡翠城').width('100%').fontSize(16 * this.zoom / 100).fontColor(this.colors.ink)
-      Text('尽管有绿色眼镜保护着眼睛，桃乐丝和她的朋友们在刚看到这座奇妙的城市时，还是被它耀眼的光芒照得眼花缭乱')
-        .width('100%').fontSize(14 * this.zoom / 100).fontColor(this.colors.ink)
-    }.width('calc(100% - 32vp)').padding(16)
-      .backgroundColor(this.colors.module).borderRadius(16)
+    PreferenceHeading({ label: '预览' })
+    PreferenceGroup() {
+      Column({space:6}) {
+        Text('绿野仙踪').width('100%').fontSize(18 * this.zoom / 100).fontColor(this.colors.ink).fontWeight(FontWeight.Medium)
+        Text('第 11 章：奥兹国神奇的翡翠城').width('100%').fontSize(16 * this.zoom / 100).fontColor(this.colors.ink)
+        Text('尽管有绿色眼镜保护着眼睛，桃乐丝和她的朋友们在刚看到这座奇妙的城市时，还是被它耀眼的光芒照得眼花缭乱')
+          .width('100%').fontSize(14 * this.zoom / 100).fontColor(this.colors.ink)
+      }.width('100%').padding(16)
+        .backgroundColor(this.colors.module).borderRadius(4)
+      PreferenceSwitch({label:'显示缩放选项',detail:'在主菜单中显示缩放选项',isOn:this.showZoom,
+        change:(on:boolean) => { this.showZoom = on; }})
+    }
   }
 
   private isLanguagePicker(name: string): boolean {
@@ -6588,9 +7748,11 @@ struct PhoneBrowser {
 
   @Builder
   languageSettings() {
-    this.settingsGroup('Chromium 的语言')
-    PreferenceValue({ label: '当前设备语言', detail: i18n.System.getDisplayLanguage(i18n.System.getSystemLanguage(), 'zh-CN', true) })
-    this.settingsGroup('首选语言')
+    PreferenceHeading({ label: 'Chromium 的语言' })
+    PreferenceGroup() {
+      PreferenceValue({ label: '当前设备语言', detail: i18n.System.getDisplayLanguage(i18n.System.getSystemLanguage(), 'zh-CN', true) })
+    }
+    PreferenceHeading({ label: '首选语言' })
     this.settingsNote('让网站知道您所用的语言。它们将尽可能以这些语言显示内容。')
     Column() {
       ForEach(this.preferredLanguages, (item: PhoneLanguage, index: number) => {
@@ -6599,16 +7761,20 @@ struct PhoneBrowser {
       }, (item: PhoneLanguage, index: number) => item.id + ':' + index)
       if (this.languageEditable) { this.addLanguageRow('add') }
     }.width('calc(100% - 32vp)').borderRadius(16).clip(true).backgroundColor(this.colors.module)
-    this.settingsGroup('翻译设置')
-    this.nativeSwitch('translate', '询问是否要在其他语言的网页上显示 Google 翻译')
+    PreferenceHeading({ label: '翻译设置' })
+    PreferenceGroup() {
+      this.nativeSwitch('translate', '询问是否要在其他语言的网页上显示 Google 翻译')
+    }
     if (this.translateTarget && this.preferences.some((pref: SiteSetting) => pref.key === 'translate' && pref.enabled)) {
-      this.settingsGroup('高级')
-      PreferenceRow({ label: '翻译成所选语言', summary: this.translateChoices.find((item: PhoneLanguage) => item.id === this.translateTarget)?.title || this.translateTarget, last: false,
-        open: () => this.openLanguagePicker('target') })
-      PreferenceRow({ label: '自动翻译以下语言', summary: this.languageSummary(this.translateAlways), first: false, last: false,
-        open: () => this.openPreference('自动翻译') })
-      PreferenceRow({ label: '不询问是否翻译这些语言', summary: this.languageSummary(this.translateNever), first: false,
-        open: () => this.openPreference('一律不翻译') })
+      PreferenceHeading({ label: '高级' })
+      PreferenceGroup() {
+        PreferenceRow({ label: '翻译成所选语言', summary: this.translateChoices.find((item: PhoneLanguage) => item.id === this.translateTarget)?.title || this.translateTarget,
+          open: () => this.openLanguagePicker('target') })
+        PreferenceRow({ label: '自动翻译以下语言', summary: this.languageSummary(this.translateAlways),
+          open: () => this.openPreference('自动翻译') })
+        PreferenceRow({ label: '不询问是否翻译这些语言', summary: this.languageSummary(this.translateNever),
+          open: () => this.openPreference('一律不翻译') })
+      }
     }
   }
 
@@ -6620,7 +7786,7 @@ struct PhoneBrowser {
         Divider().strokeWidth(0.5).color(this.colors.menuRule)
       }, (item: PhoneLanguage) => item.id)
       this.addLanguageRow(mode)
-    }.width('100%').backgroundColor(this.colors.module)
+    }.width('calc(100% - 32vp)').borderRadius(16).clip(true).backgroundColor(this.colors.module)
   }
 
   @Builder
@@ -6647,18 +7813,18 @@ struct PhoneBrowser {
   }
 
   @Builder
-  siteCategory(keys: string[], title: string) {
-    this.settingsGroup(title)
-    ForEach(this.siteKeys(keys), (key: string, i: number) => {
+  siteCategory(keys: string[]) {
+    ForEach(this.siteKeys(keys), (key: string) => {
       PreferenceRow({ label: siteLabels.get(key) || key, summary: this.siteStatus(key),
-        first:i === 0,last:i === this.siteKeys(keys).length - 1,open:() => this.openPreference('site/' + key) })
+        open:() => this.openPreference('site/' + key) })
     }, (key: string) => key + this.siteStatus(key))
   }
 
-  private readSites(clearHost?: string, reset?: SiteRule): void {
+  private readSites(query: SiteQuery = {}): void {
     this.readingSites = true;
-    this.send('siteSettings', JSON.stringify({rulesFor:'all',siteRequest:++this.siteRequest,clearHost:clearHost,
-      category:reset?.category,remove:reset?.primary,secondary:reset?.secondary}));
+    query.rulesFor = 'all';
+    query.siteRequest = ++this.siteRequest;
+    this.send('siteSettings', JSON.stringify(query));
   }
 
   private siteStatus(key: string): string {
@@ -6666,36 +7832,45 @@ struct PhoneBrowser {
     return item ? siteSummary(item) : '';
   }
 
+  private groupRules(): SiteRule[] {
+    return this.siteRules.filter((rule:SiteRule) => accessGroupKey(rule) === this.accessGroup.key);
+  }
+
   @Builder
   sitePreferences(category: string) {
-    PhonePageScroll({ endInset: this.bottomInset }) {
-      Column() {
-        if (category) {
-          ForEach(this.siteSettings.filter((item: SiteSetting) => item.key === category), (item: SiteSetting) => {
-            PreferenceSwitch({ label: siteLabels.get(item.key) || item.key, detail: siteSummary(item),
-              isOn: item.enabled, available: item.editable,
-              change: (on: boolean) => {
-                const change: Record<string, boolean> = {};
-                change[item.key] = on; this.send('siteSettings', JSON.stringify(change));
-              } })
-          }, (item: SiteSetting) => JSON.stringify(item))
-          if (category === this.rulesFor) {
-            PhoneRuleList({rules:this.siteRules,truncated:this.rulesTruncated,remove:(rule:SiteRule) =>
-              this.send('siteSettings',JSON.stringify({rulesFor:category,remove:rule.primary,secondary:rule.secondary}))})
+    if (category) {
+      ForEach(this.siteSettings.filter((item:SiteSetting) => item.key === category), (item:SiteSetting) => {
+        PhoneSiteCategory({item:item,bottom:this.bottomInset,rules:this.rulesFor === category ? this.siteRules : [],
+          showGroup:(group:SiteAccessGroup) => { this.accessGroup = group; this.openPreference('网站访问权限'); },
+          added:this.siteAdded,change:(data:string) => this.send('siteSettings',data),
+          permissions:() => this.openAppPermissions(),notifications:() => this.openNotificationSettings()})
+      }, (item:SiteSetting) => JSON.stringify(item))
+    } else {
+      PhonePageScroll({endInset:this.bottomInset}) {
+        Column() {
+          PreferenceGroup() {
+            PreferenceRow({label:'所有网站',open:() => this.openPreference('所有网站')})
           }
-        } else {
-          PreferenceRow({label:'所有网站',open:() => this.openPreference('所有网站')})
-          this.siteCategory(['location','camera','microphone','notifications','sensors','usb','midi','clipboard',
-            'motion','localNetwork','loopback','autoPip'], '权限')
-          this.nativeSwitch('unusedPermissions','移除未使用的网站的权限','自动移除您最近未访问的网站的权限')
-          this.siteCategory(['javascript','images','popups','intrusive','backgroundSync','sound','automaticDownloads',
-            'storageAccess','identity','antiAbuse'], '内容')
-          if (this.privacy.blockThirdParty !== undefined) {
-            PreferenceRow({label:'第三方 Cookie',summary:this.privacy.blockThirdParty ? '已屏蔽第三方 Cookie' : '允许使用第三方 Cookie',
-              open:() => this.openPreference('第三方 Cookie')})
+          PreferenceHeading({ label: '权限' })
+          PreferenceGroup() {
+            this.siteCategory(['location','camera','microphone','notifications','storageAccess','sensors','nfc',
+              'usb','serial','hid','files','clipboard','bluetooth','scanning','vr','ar','hands','motion','windows',
+              'autoPip','localNetwork','loopback','midi'])
           }
-        }
-      }.width('100%').padding({top:8,bottom:16})
+          PreferenceHeading({ label: '内容' })
+          PreferenceGroup() {
+            if (this.privacy.blockThirdParty !== undefined) {
+              PreferenceRow({label:'第三方 Cookie',summary:this.privacy.blockThirdParty ? '已屏蔽第三方 Cookie' : '允许使用第三方 Cookie',
+                open:() => this.openPreference('第三方 Cookie')})
+            }
+            this.siteCategory(['javascript','images','popups','sound','intrusive','protectedMedia','identity',
+              'antiAbuse','siteData','desktop','darkWeb','backgroundSync','automaticDownloads','optimizer'])
+            PreferenceRow({label:'缩放',open:() => this.openPreference('缩放')})
+            PreferenceRow({label:'已存储的数据',open:() => this.openPreference('已存储的数据')})
+            this.nativeSwitch('unusedPermissions','移除未使用的网站的权限','自动移除您最近未访问的网站的权限')
+          }
+        }.width('100%').padding({top:8,bottom:16})
+      }
     }
   }
 
@@ -6704,24 +7879,24 @@ struct PhoneBrowser {
     PhonePageScroll({ endInset: this.bottomInset, blocked: () => !!this.languageDrag }) {
       Column() {
         if (name === '自动填充和密码') {
-          PreferenceRow({ label: 'Google 密码管理工具', summary: '密码 • 通行密钥', last: false,
-            open: () => this.openPreference('Google 密码管理工具') })
-          PreferenceRow({ label: '通行密钥', summary: this.passkeyProviderLabel(), first: false, last: false,
-            open: () => this.openPreference('通行密钥') }).id('phonePasskeySettings')
-          PreferenceRow({ label: '支付方式', summary: '信用卡和借记卡', first: false, last: false,
-            open: () => this.openPreference('支付方式') })
-          PreferenceRow({ label: '联系信息', summary: '地址', first: false,
-            open: () => this.openPreference('联系信息') })
+          PreferenceGroup() {
+            PreferenceRow({ label: 'Google 密码管理工具', summary: '密码 • 通行密钥',
+              open: () => this.openPreference('Google 密码管理工具') })
+            PreferenceRow({ label: '通行密钥', summary: this.passkeyProviderLabel(),
+              open: () => this.openPreference('通行密钥') }).id('phonePasskeySettings')
+            PreferenceRow({ label: '支付方式', summary: '信用卡和借记卡',
+              open: () => this.openPreference('支付方式') })
+            PreferenceRow({ label: '联系信息', summary: '地址',
+              open: () => this.openPreference('联系信息') })
+          }
         } else if (name === '通行密钥') {
-          this.settingsGroup('新通行密钥的保存位置')
+          PreferenceHeading({ label: '新通行密钥的保存位置' })
           PreferenceRadio({ label: '鸿蒙系统通行密钥', value: 'system', group: 'passkey',
             detail: this.passkeySystemDetail(), isSelected: this.passkeyProvider === 'system',
             available: !this.passkeyPending && this.passkeyPlatform === 'ready',
             choose: () => this.readPasskeySettings('system') })
           PreferenceRadio({ label: 'Google 密码管理工具', value: 'google', group: 'passkey',
-            detail: this.passkeyGoogle ? '通过 Google 账号在设备间同步' :
-              (!this.passkeyProvider ? '正在检查账号…' : !this.account.email ? '请先登录 Google 账号' :
-                this.account.passkeySync === 'off' ? '请先开启“密码和通行密钥”同步' : '当前无法保存到 Google 账号'),
+            detail: this.passkeyGoogleDetail(),
             isSelected: this.passkeyProvider === 'google', available: !this.passkeyPending && this.passkeyGoogle,
             choose: () => this.readPasskeySettings('google') })
           PreferenceRadio({ label: '每次询问', value: 'ask', group: 'passkey',
@@ -6729,57 +7904,70 @@ struct PhoneBrowser {
             available: !this.passkeyPending, choose: () => this.readPasskeySettings('ask') })
           this.settingsNote('更改保存位置不会移动已有的通行密钥。登录时仍可使用其他可用来源的通行密钥。')
           if (this.passkeyCustom) {
-            PreferenceRow({ label: '恢复默认保存位置', open: () => this.readPasskeySettings('reset') })
-              .id('phoneResetPasskeyProvider')
+            PreferenceGroup() {
+              PreferenceRow({ label: '恢复默认保存位置', open: () => this.readPasskeySettings('reset') })
+                .id('phoneResetPasskeyProvider')
+            }
           }
           if (this.passkeyGoogle && this.googleUvState) {
-            this.settingsGroup('Google 密码管理工具')
+            PreferenceHeading({ label: 'Google 密码管理工具' })
             if (this.googleUvState === 'pin') {
-              PreferenceRow({ label: '启用生物验证',
-                summary: this.googleBiometricAvailable ? '向 Google 验证一次身份，之后可用指纹或人脸创建和使用通行密钥' :
-                  '请先在系统设置中录入指纹或人脸',
-                open: () => this.enableGoogleBiometrics() }).id('phoneEnableGoogleBiometrics')
+              PreferenceGroup() {
+                PreferenceRow({ label: '启用生物验证',
+                  summary: biometricDetail(this.googleBiometricAvailable, false),
+                  open: () => this.enableGoogleBiometrics() }).id('phoneEnableGoogleBiometrics')
+              }
             } else if (this.googleUvState === 'both') {
-              PreferenceSwitch({ label: '优先使用生物验证', isOn: this.googleBiometrics,
-                detail: this.googleBiometricAvailable ? '创建或使用 Google 通行密钥时验证指纹或人脸。关闭后使用 Google PIN' :
-                  '生物验证不可用时使用 Google PIN',
-                change: (on: boolean) => { this.googleBiometrics = on; } }).id('phoneGoogleBiometrics')
+              PreferenceGroup() {
+                PreferenceSwitch({ label: '优先使用生物验证', isOn: this.googleBiometrics,
+                  detail: biometricDetail(this.googleBiometricAvailable, true),
+                  change: (on: boolean) => { this.googleBiometrics = on; } }).id('phoneGoogleBiometrics')
+              }
             } else {
               this.settingsNote(this.googleUvState === 'biometric' ? '使用设备上的指纹或人脸验证身份' :
                 '首次使用时，Google 可能要求输入 PIN 码。')
             }
           }
-          this.settingsGroup('Google 账号')
-          PreferenceRow({ label: '密码和通行密钥', summary: passkeySyncSummary(this.account.passkeySync, this.account.passkeyReady),
-            open: () => this.openAccount() }).id('phonePasskeySyncStatus')
+          PreferenceHeading({ label: 'Google 账号' })
+          PreferenceGroup() {
+            PreferenceRow({ label: '密码和通行密钥', summary: passkeySyncSummary(this.account.passkeySync, this.account.passkeyReady),
+              open: () => this.openAccount() }).id('phonePasskeySyncStatus')
+          }
         } else if (name === 'Google 密码管理工具') {
-          PreferenceRow({label:'密码检查',summary:'检查已保存的密码',last:false,open:() => this.openPreference('密码检查')})
-          PreferenceRow({label:'通行密钥', first:false,
-            summary:passkeySyncSummary(this.account.passkeySync, this.account.passkeyReady),
-            open:() => this.openPreference('通行密钥') }).id('phonePasskeyFromGoogle')
-          this.settingsGroup('设置')
-          this.nativeSwitch('passwords', '提示保存密码')
-          this.nativeSwitch('autoSignIn', '自动登录', '使用已保存的凭据自动登录网站')
-          PreferenceSwitch({ label: '填充密码前验证身份',
-            detail: this.passwordAuthAvailable ? '验证后填充浏览器保存的密码。密码保险箱由系统验证。' : '需要在系统中设置屏幕锁定',
-            isOn: this.passwordAuthEnabled, available: this.passwordAuthEditable,
-            change: (on: boolean) => {
-              if (!this.passwordAuthEditable) { return; }
-              this.passwordAuthEditable = false;
-              this.send('phonePasswordAuth', on ? 'on' : 'off');
-            } })
-          PreferenceRow({ label: '管理 Google 账号中的密码', summary: 'passwords.google.com',
-            open: () => this.googleLink('https://passwords.google.com/') })
+          PreferenceGroup() {
+            PreferenceRow({label:'密码检查',summary:'检查已保存的密码',open:() => this.openPreference('密码检查')})
+            PreferenceRow({label:'通行密钥',
+              summary:passkeySyncSummary(this.account.passkeySync, this.account.passkeyReady),
+              open:() => this.openPreference('通行密钥') }).id('phonePasskeyFromGoogle')
+          }
+          PreferenceHeading({ label: '设置' })
+          PreferenceGroup() {
+            this.nativeSwitch('passwords', '提示保存密码')
+            this.nativeSwitch('autoSignIn', '自动登录', '使用已保存的凭据自动登录网站')
+            PreferenceSwitch({ label: '填充密码前验证身份',
+              detail: this.passwordAuthAvailable ? '验证后填充浏览器保存的密码。密码保险箱由系统验证。' : '需要在系统中设置屏幕锁定',
+              isOn: this.passwordAuthEnabled, available: this.passwordAuthEditable,
+              change: (on: boolean) => {
+                if (!this.passwordAuthEditable) { return; }
+                this.passwordAuthEditable = false;
+                this.send('phonePasswordAuth', on ? 'on' : 'off');
+              } })
+            PreferenceRow({ label: '管理 Google 账号中的密码', summary: 'passwords.google.com',
+              open: () => this.googleLink('https://passwords.google.com/') })
+          }
         } else if (name === '支付方式') {
-          this.nativeSwitch('payments', '保存并填写付款方式')
-          this.nativeSwitch('canMakePayment', '查询付款方式', '允许网站检查您是否已保存付款方式')
-          PreferenceRow({label:'管理付款方式',summary:'payments.google.com',open:() => this.googleLink('https://payments.google.com/')})
+          PreferenceGroup() {
+            this.nativeSwitch('payments', '保存并填写付款方式')
+            this.nativeSwitch('canMakePayment', '查询付款方式', '允许网站检查您是否已保存付款方式')
+            PreferenceRow({label:'管理付款方式',summary:'payments.google.com',open:() => this.googleLink('https://payments.google.com/')})
+          }
         } else if (name === '联系信息') {
-          this.nativeSwitch('addresses', '保存并填写地址')
-          PreferenceRow({label:'管理地址',summary:'Google 账号',open:() => this.googleLink('https://myaccount.google.com/addresses')})
+          PreferenceGroup() {
+            this.nativeSwitch('addresses', '保存并填写地址')
+            PreferenceRow({label:'管理地址',summary:'Google 账号',open:() => this.googleLink('https://myaccount.google.com/addresses')})
+          }
         } else if (name === '地址栏') {
-          Image(this.bottomToolbar ? $r('app.media.phone_toolbar_on_bottom') : $r('app.media.phone_toolbar_on_top'))
-            .width(160).height(160).margin({top:16,bottom:16}).accessibilityText(this.bottomToolbar ? '地址栏目前位于底部' : '地址栏目前位于顶部')
+          AddressBarPreview({ bottom:this.bottomToolbar, dark:this.darkArtwork() })
           this.settingsNote('您也可轻触并按住地址栏来更改其位置。')
           PreferenceRadio({ label: '顶部', value: 'top', group: 'address',
             isSelected: !this.bottomToolbar,
@@ -6792,9 +7980,11 @@ struct PhoneBrowser {
         } else if (name === '工具栏中的快捷方式') {
           Image($r('app.media.phone_toolbar_shortcut_header')).width('100%').constraintSize({maxWidth:360})
             .height(120).objectFit(ImageFit.Contain).accessibilityLevel('no')
-          PreferenceSwitch({ label: '工具栏中的快捷方式',
-            isOn: this.shortcutEnabled,
-            change: (on: boolean) => { this.shortcutEnabled = on; } })
+          PreferenceGroup() {
+            PreferenceSwitch({ label: '工具栏中的快捷方式',
+              isOn: this.shortcutEnabled,
+              change: (on: boolean) => { this.shortcutEnabled = on; } })
+          }
           ForEach(toolbarActions, (action: string) => {
             PreferenceRadio({ label: action, value: action, group: 'toolbarShortcut',
               isSelected: action === this.shortcutAction, available: this.shortcutEnabled,
@@ -6813,55 +8003,63 @@ struct PhoneBrowser {
             choose: () => this.send('themeSetColorScheme', 'dark') })
         } else if (name === '无障碍') {
           this.zoomSettings()
-          PreferenceSwitch({label:'显示缩放选项',detail:'在主菜单中显示缩放选项',isOn:this.showZoom,
-            change:(on:boolean) => { this.showZoom = on; }})
-          this.settingsGroup('网页内容')
-          this.nativeSwitch('forceZoom', '强制启用缩放', '取代网站不允许缩放的请求')
-          this.nativeSwitch('caret', '使用光标浏览网页', '使用文本光标在网页中浏览')
+          PreferenceHeading({ label: '网页内容' })
+          PreferenceGroup() {
+            this.nativeSwitch('forceZoom', '强制启用缩放', '取代网站不允许缩放的请求')
+            this.nativeSwitch('caret', '使用光标浏览网页', '使用文本光标在网页中浏览')
+          }
         } else if (name === '标签页和标签页分组') {
-          PreferenceRow({ label: '标签页组', last: false,
-            open: () => {
-              this.library = ''; this.showTabs(); this.groupsPane = true;
-            } })
-          PreferenceRow({ label: '最近打开的标签页', first: false,
-            open: () => this.openExtra('最近打开的标签页') })
+          PreferenceGroup() {
+            PreferenceRow({ label: '标签页组',
+              open: () => {
+                this.library = ''; this.showTabs(); this.groupsPane = true;
+              } })
+            PreferenceRow({ label: '最近打开的标签页',
+              open: () => this.openExtra('最近打开的标签页') })
+          }
         } else if (name === '语言') {
           this.languageSettings()
         } else if (name === '自动翻译' || name === '一律不翻译') {
           this.translationList(name === '自动翻译' ? 'always' : 'block')
         } else if (name === '下载内容') {
-          PreferenceValue({ label: '下载内容保存位置', detail: this.downloadFolder || '下载' })
+          PreferenceGroup() {
+            PreferenceValue({ label: '下载内容保存位置', detail: this.downloadFolder || '下载' })
+          }
         } else if (name === '首页') {
           this.homeSettings()
         } else if (name === '关于 Chromium') {
-          PreferenceValue({ label: '应用版本', detail: VERSION_NAME })
-          PreferenceValue({ label: '内核版本', detail: 'Chromium 158.0.8116.0' })
-          PreferenceValue({ label: '操作系统', detail: deviceInfo.osFullName })
-          PreferenceRow({ label: '法律信息', summary: '开源许可和服务条款',
-            open: () => this.openPreference('法律信息') })
+          PreferenceGroup() {
+            PreferenceValue({ label: '应用版本', detail: VERSION_NAME })
+            PreferenceValue({ label: '内核版本', detail: 'Chromium 158.0.8116.0' })
+            PreferenceValue({ label: '操作系统', detail: deviceInfo.osFullName })
+            PreferenceRow({ label: '法律信息', summary: '开源许可和服务条款',
+              open: () => this.openPreference('法律信息') })
+          }
         } else if (name === '法律信息') {
-          PreferenceRow({ label: '开源许可', last: false,
-            open: () => this.googleLink('chrome://credits/') })
-          PreferenceRow({ label: 'Google 服务条款', first: false, last: false,
-            open: () => this.googleLink('https://policies.google.com/terms') })
-          PreferenceRow({ label: 'Google 隐私权政策', first: false,
-            open: () => this.googleLink('https://policies.google.com/privacy') })
+          PreferenceGroup() {
+            PreferenceRow({ label: '开源许可',
+              open: () => this.googleLink('chrome://credits/') })
+            PreferenceRow({ label: 'Google 服务条款',
+              open: () => this.googleLink('https://policies.google.com/terms') })
+            PreferenceRow({ label: 'Google 隐私权政策',
+              open: () => this.googleLink('https://policies.google.com/privacy') })
+          }
         }
       }.width('100%').padding({ top: 8, bottom: 16 })
     }
   }
 
   @Builder
-  settingsDestination(name: string) {
+  settingsDestination(name: string, param?: Object) {
     NavDestination() {
       if (name === '帮助和反馈' || name === '删除浏览数据') {
         Column() {
           if (name === '帮助和反馈') {
-            PhoneHelp({bottomInset:this.bottomInset, close:() => this.navigateBack(), link:(url: string) => this.googleLink(url)})
+            PhoneHelp({bottomInset:Math.max(this.bottomInset, this.getUIContext().px2vp(this.keyboardHeight)), close:() => this.navigateBack(), link:(url: string) => this.googleLink(url)})
           } else { this.deletion(true) }
         }.width('100%').height('100%').padding({top:this.topInset})
-          .backgroundColor(name === '帮助和反馈' ? this.colors.module : this.colors.bookmarkSurface)
-      } else { this.settingsPage(name) }
+          .backgroundColor(name === '帮助和反馈' ? this.colors.ntp : this.colors.bookmarkSurface)
+      } else { this.settingsPage(name, (param as SettingsTarget)?.title || '') }
     }.hideTitleBar(true)
       .onBackPressed(() => {
         if (this.signinSheet || this.signinStage || this.library !== 'settings') { return this.onBackPress(); }
@@ -6879,76 +8077,130 @@ struct PhoneBrowser {
       if (splitSettings(this.windowWidth)) {
         Column() { this.settingsPage('') }.width(SETTINGS_HEADER_WIDTH).height('100%')
       }
-      // Keep Navigation mounted through folds. Its root is the settings list on
-      // small windows and the initial detail on wide ones.
+      // The search pane lives in the same Navigation root through folds. On
+      // wide windows this is the detail pane and the category rail stays put.
       Navigation(this.settingsNav) {
-        if (splitSettings(this.windowWidth)) { this.settingsPage('Google 服务', true) }
-        else { this.settingsPage('') }
+        this.settingsHome()
       }
         .mode(NavigationMode.Stack).hideTitleBar(true).hideToolBar(true)
         .navDestination(this.settingsDestination).layoutWeight(1).height('100%')
         .backgroundColor(this.colors.ntp)
-    }.width('100%').height('100%')
-  }
-
-  @Builder
-  settingsPage(name: string, initialDetail: boolean = false) {
-    Column() {
-      Row() {
-        if (!initialDetail) {
-          PhoneActionButton({ source: $r('app.media.phone_back'), label: '返回', activate: () => {
-            if (!name && splitSettings(this.windowWidth)) {
-              if (this.searchingSettings) { this.searchingSettings = false; this.settingsQuery = ''; }
-              else if (!this.consumeSettingsBack()) { this.settingsNav.clear(false); this.exitSecondary(); }
-            } else { this.navigateBack(); }
-          } })
-        } else { Blank().width(16).flexGrow(0) }
-        if (this.isLanguagePicker(name) && this.searchingLanguage) {
-          TextInput({text: this.languageQuery, placeholder: '搜索语言'}).id('phoneLanguageSearch')
-            .height(48).layoutWeight(1).backgroundColor(Color.Transparent).fontSize(18)
-            .onChange((value: string) => { this.languageQuery = value; })
-            .onAppear(() => { this.getUIContext().getFocusController().requestFocus('phoneLanguageSearch'); })
-          if (this.languageQuery) {
-            PhoneActionButton({ source: $r('app.media.phone_close'), label: '清除搜索内容', activate: () => { this.languageQuery = ''; } })
-          }
-        } else if (this.searchingSettings && !name) {
-          TextInput({ text: this.settingsQuery, placeholder: '搜索设置' }).id('phoneSettingsSearch')
-            .height(48).layoutWeight(1).backgroundColor(Color.Transparent).fontSize(18)
-            .onChange((value: string) => { this.settingsQuery = value; this.settingsListScroller().scrollTo({xOffset:0,yOffset:0}); })
-            .onAppear(() => { this.getUIContext().getFocusController().requestFocus('phoneSettingsSearch'); })
-          if (this.settingsQuery) {
-            PhoneActionButton({ source: $r('app.media.phone_close'), label: '清除搜索内容', activate: () => {
-              this.settingsQuery = ''; this.getUIContext().getFocusController().requestFocus('phoneSettingsSearch');
-            } })
-          }
-
-        } else {
-          Text(this.isLanguagePicker(name) ? '选择语言' : name === '网站详情' ? this.siteHost : ((name.startsWith('site/') ? siteLabels.get(name.substring(5)) : '') || name || '设置')).fontSize(22)
-            .fontColor(this.colors.ink).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (this.isLanguagePicker(name)) {
-            PhoneActionButton({ source: $r('app.media.phone_search'), label: '搜索语言', activate: () => { this.searchingLanguage = true; } })
-          }
-          if (!name) { PhoneActionButton({ source: $r('app.media.phone_search'), label: '搜索设置', activate: () => { this.settingsListScroller().scrollTo({xOffset:0,yOffset:0}); this.searchingSettings = true; } }) }
-        }
-        if (!this.isLanguagePicker(name) && (name || !splitSettings(this.windowWidth))) {
-          PhoneActionButton({ source: $r('app.media.phone_menu_help'), label: '帮助和反馈', activate: () => this.openExtra('帮助和反馈') })
-        }
-      }.width('100%').height(56 + this.topInset).padding({top:this.topInset}).backgroundColor(this.colors.toolbar)
-      Column() { this.settingsBody(name) }.layoutWeight(1).width('100%')
-        .constraintSize({maxWidth: WIDE_CONTENT_WIDTH}).clip(true)
     }.width('100%').height('100%').backgroundColor(this.colors.ntp)
   }
 
   @Builder
-  settingsBody(name: string) {
+  settingsToolbar(name: string, initialDetail: boolean = false) {
+    Row() {
+      if (!initialDetail) {
+        PhoneActionButton({ source: $r('app.media.phone_back'), label: '返回', activate: () => {
+          if (!name && splitSettings(this.windowWidth)) {
+            if (this.searchingSettings) { this.navigateBack(); }
+            else if (!this.consumeSettingsBack()) { this.settingsNav.clear(false); this.exitSecondary(); }
+          } else { this.navigateBack(); }
+        } })
+      } else { Blank().width(16).flexGrow(0) }
+      if (this.isLanguagePicker(name) && this.searchingLanguage) {
+        TextInput({text: this.languageQuery, placeholder: '搜索语言'}).id('phoneLanguageSearch')
+          .height(48).layoutWeight(1).backgroundColor(Color.Transparent).fontSize(18)
+          .onChange((value: string) => { this.languageQuery = value; })
+          .onAppear(() => { this.getUIContext().getFocusController().requestFocus('phoneLanguageSearch'); })
+        if (this.languageQuery) {
+          PhoneActionButton({ source: $r('app.media.phone_close'), label: '清除搜索内容', activate: () => { this.languageQuery = ''; } })
+        }
+      } else {
+        Text(this.isLanguagePicker(name) ? '选择语言' : name === '网站详情' ? this.siteHost : name === '网站访问权限' ? this.accessGroup.name : ((name.startsWith('site/') ? siteLabels.get(name.substring(5)) : '') || name || '设置')).fontSize(22)
+          .fontColor(this.colors.ink).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.isLanguagePicker(name)) {
+          PhoneActionButton({ source: $r('app.media.phone_search'), label: '搜索语言', activate: () => { this.searchingLanguage = true; } })
+        }
+      }
+      if (!this.isLanguagePicker(name) && !initialDetail && (name || !splitSettings(this.windowWidth))) {
+        PhoneActionButton({ source: $r('app.media.phone_menu_help'), label: '帮助和反馈', activate: () => this.openExtra('帮助和反馈') })
+      }
+    }.width('100%').height(56 + (initialDetail ? 0 : this.topInset))
+      .padding({ top: initialDetail ? 0 : this.topInset })
+  }
+
+  // SettingsActivity uses one surface behind the app bar and preferences.
+  // SettingsSearchCoordinator tints both forms of the pill like a preference
+  // container, below the single-column title or in the wide detail toolbar.
+  @Builder
+  settingsSearchHeader() {
+    Stack({ alignContent: Alignment.Top }) {
+      if (!this.searchingSettings && !splitSettings(this.windowWidth)) {
+        Column() { this.settingsToolbar('') }.width('100%').transition(fadeSurface())
+      }
+      Row() {
+        Stack() {
+          if (this.searchingSettings) { this.settingsSearchInput() }
+          else { this.settingsSearchBox() }
+        }.layoutWeight(1).height(48).borderRadius(24).clip(true).backgroundColor(this.colors.module)
+        if (splitSettings(this.windowWidth)) {
+          PhoneActionButton({ source: $r('app.media.phone_menu_help'), label: '帮助和反馈',
+            activate: () => this.openSettingsResult('帮助和反馈') })
+        }
+      }.width('100%').height(48).constraintSize({ maxWidth: WIDE_CONTENT_WIDTH })
+        .padding({ left: 16, right: splitSettings(this.windowWidth) ? 0 : 16 })
+        .translate({ y: this.topInset + 4 + (this.searchingSettings || splitSettings(this.windowWidth) ? 0 : 56) })
+    }.width('100%').height(this.topInset + (this.searchingSettings || splitSettings(this.windowWidth) ? 56 : 120))
+  }
+
+  @Builder
+  settingsHome() {
+    Column() {
+      this.settingsSearchHeader()
+      Stack({ alignContent: Alignment.Top }) {
+        // Leave the main list and its scroller mounted behind the sliding pane,
+        // as SlidingPaneLayout does when opening a single-column search.
+        Column() {
+          if (splitSettings(this.windowWidth)) {
+            this.settingsToolbar('Google 服务', true)
+            this.settingsContent('Google 服务')
+          } else {
+            this.settingsContent('')
+          }
+        }.width('100%').height('100%')
+          .accessibilityLevel(this.searchingSettings ? 'no-hide-descendants' : 'auto')
+          .hitTestBehavior(this.searchingSettings ? HitTestMode.None : HitTestMode.Default)
+        if (this.searchingSettings) {
+          Column() {
+            PhoneSettingsResults({ groups: this.settingsMatches(), query: this.settingsQuery,
+              bottom: Math.max(this.bottomInset, this.getUIContext().px2vp(this.keyboardHeight)),
+              topSpacing: this.windowHeight / 6,
+              open: (page: string, title: string) => this.openSettingsResult(page, title), help: () => this.openSettingsResult('帮助和反馈') })
+          }.width('100%').height('100%').constraintSize({ maxWidth: WIDE_CONTENT_WIDTH })
+            .backgroundColor(this.colors.ntp).transition(settingsSearchTransition(splitSettings(this.windowWidth)))
+        }
+      }.width('100%').layoutWeight(1).clip(true)
+    }.width('100%').height('100%').backgroundColor(this.colors.ntp)
+  }
+
+  @Builder
+  settingsContent(name: string, match: string = '') {
+    Column() { this.settingsBody(name, match) }.layoutWeight(1).width('100%')
+      .constraintSize({ maxWidth: WIDE_CONTENT_WIDTH }).clip(true)
+  }
+
+  @Builder
+  settingsPage(name: string, match: string = '') {
+    Column() {
+      this.settingsToolbar(name)
+      this.settingsContent(name, match)
+    }.width('100%').height('100%').backgroundColor(this.colors.ntp)
+  }
+
+  @Builder
+  settingsBody(name: string, match: string = '') {
       if (name === '账号') {
         this.accountPage()
       } else if (name === 'Google 服务') {
         this.servicesPage()
       } else if (name === '个性化 Google 服务') {
         PhonePageScroll({ endInset: this.bottomInset }) {
-          PreferenceRow({ label: '网络与应用活动', summary: '管理您的 Google 活动记录',
-            open: () => this.googleLink('https://myaccount.google.com/activitycontrols/search') })
+          PreferenceGroup() {
+            PreferenceRow({ label: '网络与应用活动', summary: '管理您的 Google 活动记录',
+              open: () => this.googleLink('https://myaccount.google.com/activitycontrols/search') })
+          }
         }
       } else if (name === '加密') {
         this.encryptionPage()
@@ -6957,9 +8209,9 @@ struct PhoneBrowser {
           request:(command:string) => this.send('phoneSafety',command),open:(dest:string) => this.openPreference(dest),
           link:(url:string) => this.googleLink(url)})
       } else if (privacyPages.includes(name)) {
-        PhonePrivacy({page:name,step:$guideStep,bottom:this.bottomInset,info:this.privacy,prefs:this.preferences,
+        PhonePrivacy({page:name,match:match,step:$guideStep,bottom:this.bottomInset,info:this.privacy,prefs:this.preferences,
           level:this.protectionLevel,editable:this.protectionEditable,rules:this.rulesFor === 'cookies' ? this.siteRules : [],
-          truncated:this.rulesTruncated,added:this.siteAdded,lockEnabled:this.privateLock,lockAvailable:this.screenLockAvailable,
+          added:this.siteAdded,lockEnabled:this.privateLock,lockAvailable:this.screenLockAvailable,
           lock:(on:boolean) => this.authenticatePrivate(on),
           improve:!!this.account.improve,canImprove:!!this.account.improveEditable,hasAccount:!!this.account.email,
           history:!!this.account.types.find((row:SyncTypeRow) => row.key === 'typedUrls')?.on,
@@ -6968,10 +8220,28 @@ struct PhoneBrowser {
           change:(data:string) => this.send('phonePreferences',data),cookieRule:(data:string) => this.send('siteSettings',data),
           open:(dest:string) => this.openPreference(dest),link:(url:string) => this.googleLink(url),
           protection:(level:number) => this.chooseProtection(level),back:() => this.navigateBack()})
-      } else if (name === '所有网站' || name === '网站详情') {
+      } else if (name === '缩放') {
+        PhoneZoomSites({items:this.siteZooms,bottom:this.bottomInset,open:() => this.openPreference('无障碍'),
+          reset:(host:string) => this.send('siteSettings',JSON.stringify({rulesFor:'zoom',resetZoom:host}))})
+      } else if (name === '所有网站' || name === '网站详情' || name === '已存储的数据') {
         PhoneSites({items:this.siteData,bottom:this.bottomInset,host:name === '网站详情' ? this.siteHost : '',
-          busy:this.readingSites,select:(host:string) => { this.siteHost = host; this.openPreference('网站详情'); },
-          clear:(host:string) => this.readSites(host),remove:(rule:SiteRule) => this.readSites(undefined,rule)})
+          storageOnly:name === '已存储的数据',busy:this.readingSites,select:(host:string) => { this.siteHost = host; this.openPreference('网站详情'); },
+          clear:(host:string) => this.readSites({clearHost:host}),
+          change:(rule:SiteRule,value:number,precise?:boolean) => this.readSites({
+            category:rule.category,remove:rule.primary,secondary:rule.secondary,ruleValue:value,precise:precise}),
+          resetHost:(host:string) => this.readSites({resetHost:host}),
+          resetZoom:(host:string) => this.readSites({resetZoom:host})})
+      } else if (name === '网站访问权限') {
+        PhonePageScroll({endInset:this.bottomInset}) {
+          Column() {
+            if (this.rulesFor === 'storageAccess') {
+              PreferenceHeading({ label: this.groupRules()[0]?.allowed ? '可以在您浏览以下网站时使用您的相关信息' : '已被禁止使用您在以下网站上的信息' })
+            }
+            PhoneRuleList({rules:this.groupRules(),inGroup:true,change:(rule:SiteRule,value:number) =>
+              this.send('siteSettings',JSON.stringify({rulesFor:rule.category,remove:rule.primary,
+                secondary:rule.secondary,ruleValue:value}))})
+          }.width('100%').padding({top:8,bottom:16})
+        }
       } else if (name === '网站设置' || name.startsWith('site/')) {
         this.sitePreferences(name.startsWith('site/') ? name.substring(5) : '')
       } else if (name === '搜索引擎') {
@@ -6979,7 +8249,7 @@ struct PhoneBrowser {
           Column() {
             this.engineChoices(() => this.engines.filter((item: SearchEngine) => !item.recent))
             if (this.engines.some((e: SearchEngine) => !!e.recent)) {
-              this.settingsGroup('最近用过的搜索引擎')
+              PreferenceHeading({ label: '最近用过的搜索引擎' })
               this.engineChoices(() => this.engines.filter((item: SearchEngine) => !!item.recent))
             }
           }.width('100%')
@@ -6991,20 +8261,15 @@ struct PhoneBrowser {
       } else {
         PhonePageScroll({ scroller: this.settingsListScroller(), endInset: this.bottomInset }) {
           Column() {
-            if (this.searchingSettings) {
-              this.preferencesList(() => this.settingsMatches(), true)
-              if (!this.settingsMatches().length) {
-                Text('找不到相关设置').fontSize(16).padding(24).fontColor(this.colors.subtle)
-              }
-            } else {
-            this.settingsGroup('我与 Google')
-            this.googleSettingsEntry(false)
-            this.googleSettingsEntry(true)
-            this.settingsGroup('基本')
-            this.preferencesList(() => this.largeScreen ? basicSettings.filter((name: string) => name !== '地址栏') : basicSettings, true)
-            this.settingsGroup('高级')
-            this.preferencesList(() => advancedSettings, true)
+            PreferenceHeading({ label: '我与 Google' })
+            PreferenceGroup() {
+              this.googleSettingsEntry(false)
+              this.googleSettingsEntry(true)
             }
+            PreferenceHeading({ label: '基本' })
+            this.preferencesList(() => this.largeScreen ? basicSettings.filter((name: string) => name !== '地址栏') : basicSettings, true)
+            PreferenceHeading({ label: '高级' })
+            this.preferencesList(() => advancedSettings, true)
           }.width('100%').padding({ bottom: 16 })
         }
       }
@@ -7070,7 +8335,7 @@ struct PhoneBrowser {
           }.width('100%').layoutWeight(1).align(Alignment.Top)
         }.width('100%').height('100%').backgroundColor(this.colors.page)
       } else if (scene === '帮助和反馈') {
-        PhoneHelp({ bottomInset: this.bottomInset, close: () => this.exitSecondary(), link: (url: string) => this.googleLink(url) })
+        PhoneHelp({ bottomInset: Math.max(this.bottomInset, this.getUIContext().px2vp(this.keyboardHeight)), close: () => this.exitSecondary(), link: (url: string) => this.googleLink(url) })
 
       } else if (scene === 'clearData') {
         this.deletion(true)
@@ -7133,6 +8398,28 @@ struct PhoneBrowser {
       })
   }
 
+  // A covered tab stays mounted while the overlay handles its own scrolling.
+  private tabCanReturnToTop(): boolean {
+    return this.pageVisible && !this.pageFullscreen && !this.lockCoversTabs() &&
+      !this.tabSheet && !this.hubFlying && !this.openingTab && !this.toolbarSwipePreview &&
+      !this.library && !this.editing && !this.menuOpen && this.stripMenuId < 0 &&
+      !this.signinStage && !this.signinSheet && !this.customizingHome && !this.voiceRequest &&
+      !this.siteSheet && !this.bookmarkSheet && !this.zoomPanel && !this.translationPicker &&
+      !this.imagePreviewOpen && !this.imageFlightOpen && !this.selectionMenu;
+  }
+
+  private regularPageCanReturnToTop(): boolean {
+    return !this.privateMode && this.activeId >= 0 && !this.awaitingRestore &&
+      !this.restoringWebPage && !this.showStartPage && !this.nativeScene() &&
+      !this.pdfPreview && this.tabCanReturnToTop();
+  }
+
+  private returnWebPageToTop(): void {
+    if (this.regularPageCanReturnToTop() && !this.sitePromptId) {
+      scrollWebToTop(this.nativeContext, this.windowId, this.activeId);
+    }
+  }
+
   @Builder
   tabSurfaces() {
     Stack() {
@@ -7143,6 +8430,9 @@ struct PhoneBrowser {
         WebWindow({ phoneUi: true,
           onPhoneStartup: (state: BrowserStartupState, retry: () => void) => this.updateStartup(state, retry) })
       }
+      if (this.regularPageCanReturnToTop()) {
+        StatusBarBackToTop({ onBackToTop: () => this.returnWebPageToTop() })
+      }
     }.width('100%').height('100%').accessibilityLevel(this.editing || this.tabSheet || this.showStartPage || this.nativeScene() ? 'no-hide-descendants' : 'auto')
     .hitTestBehavior(this.nativeScene() ? HitTestMode.None : HitTestMode.Default)
     .visibility(this.privateMode ? Visibility.Hidden : Visibility.Visible)
@@ -7150,6 +8440,8 @@ struct PhoneBrowser {
       Column() {
         Refresh({refreshing:this.privateRefreshId === id}) {
         Web({ src: 'about:blank', controller: this.privatePages.get(id)!.controller, incognitoMode: true })
+          .backToTop(this.privateMode && this.activePrivate === id && !this.showStartPage &&
+            !this.nativeScene() && this.tabCanReturnToTop())
           .javaScriptOnDocumentStart([{script: PRIVATE_LOGIN_SCRIPT, scriptRules: ['*']}])
           .javaScriptAccess(true).domStorageAccess(true).databaseAccess(true).fileAccess(false)
           .onTextSelectionChange((text: string) => {
@@ -7243,6 +8535,7 @@ struct PhoneBrowser {
         }.width('100%').layoutWeight(1).pullToRefresh(!this.pageFullscreen).onRefreshing(() => {
           const page = this.privatePages.get(id);
           if (page?.attached && this.privateMode && this.activePrivate === id && !this.showStartPage) {
+            phoneHaptic('light');
             this.privateRefreshId = id; page.controller.refresh();
           }
         })
@@ -7281,6 +8574,15 @@ struct PhoneBrowser {
         }, (tab: PhoneTab) => String(this.privateMode) + ':' + tab.id + ':' + tab.url)
         if (this.showStartPage) {
           if (this.privateMode) { this.privateStartPage() } else { this.startPage() }
+        } else if (this.pdfPreview && !this.privateMode && !this.signinStage && !this.nativeScene()) {
+          ForEach([this.pdfPreview], (source: string) => {
+            Column() {
+              PhonePdf({source:source, retry:() => this.action('reload'), backToTop:this.tabCanReturnToTop()})
+            }.width('100%').height('100%').padding({
+              top: this.toolbarTop() + (this.toolbarAtBottom() ? 0 : 56),
+              bottom: this.toolbarAtBottom() ? 56 + this.bottomInset : 0
+            })
+          }, (source: string) => this.activeId.toString() + ':' + source)
         } else if (this.restoringWebPage && !this.privateMode && !this.signinStage &&
             !this.pageFullscreen && !this.nativeScene()) {
           Column() {
@@ -7303,18 +8605,20 @@ struct PhoneBrowser {
         .translate({ x: this.toolbarDragX * 0.72, y: (this.toolbarAtBottom() ? -1 : 1) * this.toolbarDragY * 0.18 })
         .scale({ x: 1 - this.toolbarDragY / 1800, y: 1 - this.toolbarDragY / 1800 })
         .borderRadius(this.toolbarDragY * 0.16).clip(this.toolbarDragY > 0)
-      if (this.pullDistance > 0 && this.currentUrl && !this.privateMode && !this.editing && !this.tabSheet) {
+      this.toolbarSwipePlaceholder()
+      if ((this.pullDistance > 0 || this.webRefreshing) && this.currentUrl && !this.showStartPage &&
+          !this.privateMode && !this.editing && !this.tabSheet && !this.library && !this.pageFullscreen) {
         Row() {
-          Image($r('app.media.phone_refresh')).width(24).height(24)
-            .fillColor(this.pullDistance >= 64 ? this.colors.accent : this.colors.subtle)
-            .rotate({angle: this.pullDistance * 2.5})
+          LoadingProgress().width(32).height(32)
         }.id('phonePullRefresh').height(44).width(44).justifyContent(FlexAlign.Center).borderRadius(22)
           .backgroundColor(this.colors.module).shadow(ShadowStyle.OUTER_DEFAULT_XS)
-          .margin({top:this.toolbarTop() + (this.toolbarAtBottom() ? 0 : 56) + Math.min(48, this.pullDistance * 0.55)})
-          .opacity(Math.min(1,this.pullDistance / 18)).hitTestBehavior(HitTestMode.None)
-          .transition(barTransition(-12)).accessibilityText(this.pullDistance >= 64 ? '松开刷新' : '下拉刷新')
+          .margin({top:this.toolbarTop() + (this.toolbarAtBottom() ? 0 : 56) +
+            (this.webRefreshing ? 10 : Math.max(0, this.pullDistance / 2 - 22))})
+          .opacity(this.webRefreshing ? 1 : Math.min(1, this.pullDistance / 64)).hitTestBehavior(HitTestMode.None)
+          .transition(barTransition(-12)).accessibilityText(this.webRefreshing ? '正在刷新' :
+            this.pullDistance >= 64 ? '松开刷新' : '下拉刷新')
       }
-      if ((this.toolbarDragX !== 0 || this.toolbarDragY > 0) && !this.editing && !this.library && !this.tabSheet) {
+      if (this.toolbarDragY > 0 && !this.editing && !this.library && !this.tabSheet) {
         Stack({alignContent:this.toolbarAtBottom() ? Alignment.Bottom : Alignment.Top}) { this.toolbarDragHint() }
           .width('100%').height('100%').padding({top:this.toolbarTop() + 64,bottom:64 + this.bottomInset})
           .accessibilityLevel('no-hide-descendants').hitTestBehavior(HitTestMode.None)
@@ -7366,6 +8670,11 @@ struct PhoneBrowser {
             .style({ strokeWidth: 2 }).color(this.colors.accent).backgroundColor(Color.Transparent)
             .hitTestBehavior(HitTestMode.None).accessibilityText('网页加载进度')
         }
+      }
+      if (this.openingTab) {
+        PhoneForegroundTab({ page:this.openingTab, surface:this.privateMode ? this.colors.ntp : this.ntpSurface(),
+          rtl:i18n.isRTL(i18n.System.getSystemLanguage()), ready:this.showStartPage,
+          select:() => this.selectNewTab(), finish:() => { this.openingTab = undefined; } })
       }
       }.width('100%').height('100%').backgroundColor(this.browserSurface()).enabled(this.navigationReady() || this.awaitingRestore && this.showStartPage)
         .hitTestBehavior(this.library || this.tabSheet ? HitTestMode.None : HitTestMode.Default)
@@ -7704,13 +9013,66 @@ struct PhoneBrowser {
   }
 
   @Builder
+  imagePreviewSheet() {
+    if (this.imagePreview) {
+      PhoneImagePreview({ request: this.imagePreview,
+        launch: () => { this.openPreviewInChromium(); },
+        dismiss: () => { this.imagePreviewOpen = false; } })
+    }
+  }
+
+  @Builder
+  imageFlightOverlay() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      if (this.imageFlightImage) {
+        Image(this.imageFlightImage)
+          .width(this.imageFlightBounds.width).height(this.imageFlightBounds.height)
+          .position({ x: this.imageFlightBounds.x, y: this.imageFlightBounds.y })
+          .objectFit(ImageFit.Fill).syncLoad(true)
+          .borderRadius(this.imageFlightCorner).clip(true).opacity(this.imageFlightOpacity)
+      }
+    }.width('100%').height('100%').backgroundColor(Color.Transparent)
+      .hitTestBehavior(HitTestMode.Block).accessibilityLevel('no')
+  }
+
+  @Builder
+  quietRequest(request: SiteDialogModel) {
+    Column() {
+      PhoneMessageBanner({messageKey:'permission-' + request.id,timeoutMs:this.topMessageTimeout(10000),
+        dismiss:() => this.finishSiteDialog(request.id, 'dismiss')}) {
+        Row({space:12}) {
+          Column({space:3}) {
+            Text(request.title).width('100%').fontSize(15).fontWeight(FontWeight.Medium)
+              .fontColor(this.colors.ink).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
+            Text(request.body).width('100%').fontSize(14).fontColor(this.colors.subtle).maxLines(2)
+          }.layoutWeight(1)
+          Button('查看').backgroundColor(Color.Transparent).fontColor(this.colors.accent)
+            .onClick(() => {
+              if (this.sitePromptId !== request.id || this.siteDialogQueue[0]?.id !== request.id) { return; }
+              this.quietPermission = undefined;
+              this.sitePromptId = 0;
+              this.siteDialogQueue[0].quiet = false;
+              this.showNextSiteDialog();
+            })
+        }.width('100%').padding(16).borderRadius(20).backgroundColor(this.colors.module)
+          .shadow(ShadowStyle.OUTER_DEFAULT_SM)
+      }
+    }.topMessageBounds().align(Alignment.Top)
+  }
+
+  @Builder
   browserContent() {
     Stack({ alignContent: Alignment.Top }) {
       Stack({ alignContent: Alignment.Top }) {
       Navigation(this.menuNav) { this.browserScene() }
         .mode(NavigationMode.Stack).hideTitleBar(true).hideToolBar(true)
         .navDestination(this.menuDestination).width('100%').height('100%')
-      if (this.passwordNotice && this.passwordNotice.tab === this.activeId && !this.privateMode &&
+      if (this.quietPermission && this.quietPermission.tab === this.activeId && !this.privateMode &&
+          !this.library && !this.tabSheet && !this.editing && !this.menuOpen && !this.pageFullscreen) {
+        ForEach([this.quietPermission], (request:SiteDialogModel) => {
+          this.quietRequest(request)
+        }, (request:SiteDialogModel) => String(request.id))
+      } else if (this.passwordNotice && this.passwordNotice.tab === this.activeId && !this.privateMode &&
           !this.library && !this.tabSheet && !this.editing && !this.menuOpen && !this.pageFullscreen) {
         ForEach([this.passwordNotice], (offer: SiteDialogModel) => {
           this.passwordBanner(offer)
@@ -7759,10 +9121,7 @@ struct PhoneBrowser {
             targetSpace: SELECTION_MENU_GAP })
         }
       }
-      Column().width(0).height(0).accessibilityLevel('no').bindSheet($$this.bookmarkSheet, this.savedBookmarkSheet(), {
-        mode: SheetMode.EMBEDDED, height: SheetSize.FIT_CONTENT, dragBar: false, showClose: false,
-        enableOutsideInteractive: true, backgroundColor: this.colors.bookmarkSurface
-      })
+      if (this.bookmarkSheet) { this.savedBookmarkSheet() }
       Column().width(0).height(0).accessibilityLevel('no').bindSheet($$this.zoomPanel, this.zoomControls(), {
         height: SheetSize.FIT_CONTENT, dragBar: false, showClose: false, backgroundColor: this.colors.module
       })
@@ -7775,6 +9134,10 @@ struct PhoneBrowser {
       })
       Column().width(0).height(0).accessibilityLevel('no').bindSheet($$this.translationPicker, this.translationOptions(), {
         height: SheetSize.LARGE, dragBar: true, showClose: false, backgroundColor: this.colors.module
+      })
+      Column().width(0).height(0).accessibilityLevel('no').bindSheet($$this.imagePreviewOpen, this.imagePreviewSheet(), {
+        height: this.windowHeight * 4 / 5, dragBar: false, showClose: false, backgroundColor: this.colors.module,
+        onDisappear: () => { if (!this.imageFlightOpen) { this.imagePreview = undefined; } }
       })
       }.width('100%').height('100%')
         .hitTestBehavior(this.lockCoversTabs() || this.signinCoversBrowser() || this.customizingHome ? HitTestMode.None : HitTestMode.Default)
@@ -7833,6 +9196,10 @@ struct PhoneBrowser {
         .bindContentCover($$this.menuOpen, this.menu(), {
           backgroundColor: Color.Transparent, modalTransition: ModalTransition.NONE
         })
+      Column().width(0).height(0).accessibilityLevel('no')
+        .bindContentCover($$this.imageFlightOpen, this.imageFlightOverlay(), {
+          backgroundColor: Color.Transparent, modalTransition: ModalTransition.NONE
+        })
       if (this.voiceRequest) {
         PhoneVoiceSearch({ submit: (text: string) => this.submitVoiceSearch(text),
           cancel: () => { this.voiceRequest = undefined; } })
@@ -7842,7 +9209,32 @@ struct PhoneBrowser {
         BrowserStartupNotice({ state: this.startupState, retry: () => this.retryStartup?.() })
           .padding({ top: this.topInset, bottom: this.bottomInset })
       }
+      if (this.launchVisible) {
+        Stack({ alignContent: Alignment.Center }) {
+          Image($r('app.media.phone_splash')).width('100%').height('100%')
+            .objectFit(ImageFit.None).syncLoad(true).draggable(false)
+            .transition(TransitionEffect.asymmetric(TransitionEffect.IDENTITY,
+              TransitionEffect.scale({ x: 0.86, y: 0.86 })))
+        }.width('100%').height('100%').backgroundColor($r('app.color.start_window_background'))
+          .transition(TransitionEffect.asymmetric(TransitionEffect.IDENTITY, TransitionEffect.OPACITY))
+          .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+      }
       if (this.lockCoversTabs()) { this.privateLockScreen() }
+      if (this.needsWindowPrivacy() && !this.privacyProtected) {
+        Stack({ alignContent: Alignment.Center }) {
+          if (this.privacyFailed) {
+            Column({ space: 12 }) {
+              Text('无痕保护暂不可用').fontSize(20).fontWeight(FontWeight.Medium).fontColor(Color.White)
+              Text('为保护隐私，已隐藏无痕内容').fontSize(14).fontColor('#B3FFFFFF')
+              if (!this.privacyPending) { Button('重试').onClick(() => this.updateWindowPrivacy(true)) }
+              Button('返回普通标签页').onClick(() => this.changeModel(false, 'page'))
+            }.padding(24)
+          }
+        }
+        .id('phonePrivacyShield')
+        .width('100%').height('100%').backgroundColor(Color.Black).zIndex(100000)
+        .hitTestBehavior(HitTestMode.Default)
+      }
     }.width('100%').height(LayoutPolicy.matchParent)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
       .onAppear(() => this.observeInsets())
